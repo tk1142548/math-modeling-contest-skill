@@ -82,7 +82,9 @@ class SkillTests(unittest.TestCase):
             )
             (root / "00-admin/rules-evidence.md").write_text("official evidence\n" * 30, encoding="utf-8")
             (root / "00-admin/global-paper-skeleton.md").write_text("section contract\n" * 30, encoding="utf-8")
-            (root / "01-shared/problem/problem.pdf").write_bytes(b"P" * 1000)
+            official = root / "01-shared/problem/official"
+            official.mkdir(parents=True, exist_ok=True)
+            (official / "problem.pdf").write_bytes(b"P" * 1000)
             review = root / "02-captain/reviews/phase0-template-compile.md"
             review.write_text("compile passed\n" * 30, encoding="utf-8")
             passed = run_script("workflow.py", "advance", "--root", root, "--gate", "phase-0")
