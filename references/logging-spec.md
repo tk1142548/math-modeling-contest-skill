@@ -22,6 +22,8 @@ Required per-round structure:
 - Actual changes completed:
 - Files added or updated:
 - Remaining doubts or risks:
+- Gate or rubric dimensions affected:
+- Verification commands and outcomes:
 - Stop required before next step: yes / no
 ```
 
@@ -47,3 +49,5 @@ Logging standards:
 5. If user feedback is accepted or rejected by the captain, record that decision explicitly.
 6. Keep `99-logs/master-iteration-log.md` append-only except for filling in the `Actual changes completed` field of the current open round or fixing typos.
 7. Store reusable empty log examples outside the master log; the master log should not begin with a fake review round.
+8. Record an exemption as a separate captain decision; never hide it inside a general review comment.
+9. In continuous mode, a passed checkpoint may say `Stop required before next step: no`; the checkpoint must still be written before advancing.
