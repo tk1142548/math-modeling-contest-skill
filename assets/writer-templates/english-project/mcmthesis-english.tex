@@ -1,0 +1,110 @@
+%%
+%% English submission template for math modeling contest papers.
+%% Replace team number, problem letter, title, memo fields, and section content after Phase 0.
+%%
+\documentclass{mcmthesis}
+
+\mcmsetup{
+    tstyle=\color{black}\bfseries,
+    tcn=0000000,
+    problem=X,
+    sheet=true,
+    titleinsheet=true,
+    keywordsinsheet=true,
+    titlepage=false,
+    abstract=true
+}
+
+\usepackage{newtxtext,newtxmath}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{tabularx}
+
+\setlength{\parskip}{2pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{3pt}
+\setlength{\belowdisplayskip}{3pt}
+\setlength{\abovedisplayshortskip}{0pt}
+\setlength{\belowdisplayshortskip}{0pt}
+\setlength{\headheight}{13.6pt}
+\setlist{nosep}
+
+\title{Replace with the Final Paper Title after Phase 0}
+\author{\ }
+\date{\ }
+
+\begin{document}
+
+\begin{abstract}
+Write the abstract after the models, results, and conclusions are stable. Summarize the object of study, problem decomposition, core models, main results, and final judgment.
+
+\begin{keywords}
+keyword one; keyword two; keyword three; keyword four
+\end{keywords}
+\end{abstract}
+
+\maketitle
+\tableofcontents
+\newpage
+
+\section{Introduction}
+
+\subsection{Problem Background}
+
+\subsection{Restatement of the Problem}
+
+\subsection{Our Work}
+
+\section{Problem Analysis}
+
+\section{Model Preparation}
+
+\subsection{Basic Assumptions and Rationale}
+
+\subsection{Notation}
+
+\section{Model Development}
+
+\section{Model Solution}
+
+\section{Sensitivity Analysis}
+
+\section{Model Evaluation and Further Discussion}
+
+\subsection{Strengths of the Model}
+
+\subsection{Limitations and Future Improvements}
+
+% Enable and edit this block only when the contest requires a memorandum.
+% \newpage
+% \memoto{Recipient}
+% \memofrom{Team \# 0000000}
+% \memosubject{Subject}
+% \memodate{\today}
+% \begin{memo}[Memorandum]
+%
+% \end{memo}
+
+\bibliographystyle{ieeetr}
+\bibliography{refs}
+
+% The mcmthesis class uses \AImatter to mark the final counted page.
+\AImatter
+
+% Enable and complete this block only when the contest requires an AI-use report.
+% \begin{ReportAiUse}{1}
+% \bibitem{AI1}
+% Tool name and version\\
+% Query:\\
+% Output:
+% \end{ReportAiUse}
+
+\end{document}
