@@ -73,7 +73,7 @@ def check_gate(root: Path, state: dict, gate: str) -> list[dict]:
             ("contest profile complete", profile_complete(root / "00-admin/contest-profile.md")),
             ("rules evidence populated", nonempty(root / "00-admin/rules-evidence.md", 300)),
             ("global skeleton and page budget populated", nonempty(root / "00-admin/global-paper-skeleton.md", 300)),
-            ("official problem input present", any_nonempty(root, "01-shared/problem/*", 500)),
+            ("official problem input present", any_nonempty(root, "01-shared/problem/**/*", 500)),
             ("template compile review present", any_nonempty(root, "02-captain/reviews/phase0-template-compile*.md", 200)),
         ]
     elif gate == "phase-1":
