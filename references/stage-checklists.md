@@ -1,59 +1,66 @@
 # Stage Checklists
 
-## Phase 0 Checklist
+## Phase 0
 
-1. Register contest name, problem identifier, submission language, question count, deadline, page limit, official template rule, AI-use rule, and extra deliverables.
-2. Copy official problem statements, data files, images, and user-provided templates into `01-shared/`.
-3. Confirm whether the bundled template or user template will be used.
-4. Run an empty-project LaTeX compile check before writing contest content into the template.
-5. Define the global paper skeleton and page budget.
-6. Stop if any official rule, required input, template, or compile dependency is missing.
-7. Stop and report to the user.
+- [ ] Register contest, problem, language, question count, deadline, page rule, template rule, AI-use rule, deliverables, and execution mode.
+- [ ] Preserve official statements, attachments, and template with provenance and hashes.
+- [ ] Complete `rules-evidence.md` from authoritative sources.
+- [ ] Compile an empty registered template and record the evidence.
+- [ ] Approve a global paper skeleton and page budget.
+- [ ] Run `workflow.py check --gate phase-0`.
+- [ ] Write a checkpoint and follow interactive or continuous mode.
 
-## Phase 1 Checklist
+## Phase 1
 
-1. Parse the contest background, objects, goals, constraints, and hidden ambiguities.
-2. List all missing facts that must be confirmed.
-3. List all external data that may need to be searched or collected.
-4. Build a literature package with links, BibTeX, abstract, and contest-specific relevance.
-5. Draft the initial modeling idea document.
-6. Run at least one captain review round.
-7. Get captain approval for the global paper skeleton and page budget.
-8. Let the writer draft non-solution sections only.
-9. Stop and report to the user.
+- [ ] Parse objectives, outputs, constraints, ambiguities, and cross-question dependencies.
+- [ ] Register literature, external facts, data, terminology, and assumptions.
+- [ ] Compare candidate model families in the internal scorecard.
+- [ ] Write the global architecture and validation plan.
+- [ ] Run at least one captain review round.
+- [ ] Score the foundation; task coverage, model validity, and evidence/integrity are each at least 8.0.
+- [ ] Draft only low-risk paper sections.
+- [ ] Run `workflow.py check --gate phase-1`.
+- [ ] Write a checkpoint and follow the selected execution mode.
 
-## Phase 2 Checklist Per Sub-question
+## Phase 2 Per Question
 
-1. Finish the modeling document.
-2. List preprocessing needs if data is involved.
-3. List all required figures and define one academic visual style.
-4. Run captain review on the modeling document.
-5. Finish code and outputs.
-6. Run captain review on code and results.
-7. Draft the LaTeX content inside the approved global paper skeleton.
-8. Run captain review on the writing.
-9. Stop and report to the user.
+- [ ] Complete the modeling and figure contracts.
+- [ ] Run captain review on the modeling document.
+- [ ] Complete code, configuration, machine-readable outputs, figures, and run note.
+- [ ] Run relevant unit, bound, limiting-case, conservation, baseline, convergence, reproducibility, plausibility, sensitivity, and stress checks.
+- [ ] Run captain review on computation and results.
+- [ ] Insert the accepted LaTeX content into the global skeleton.
+- [ ] Run captain review on claim-result consistency, figures, units, dependencies, and page budget.
+- [ ] Run `workflow.py check --gate qk`.
+- [ ] Write a checkpoint and follow the selected execution mode.
 
-## Phase 3 Checklist
+## Phase 3
 
-1. Let the writer define the sensitivity-analysis demand.
-2. Let the coder produce the required runs and figures.
-3. Write the sensitivity-analysis section.
-4. Write strengths, weaknesses, and future work.
-5. Write the abstract last.
-6. Stop and report to the user.
+- [ ] Define sensitivity, uncertainty, robustness, and ablation demands from the weakest central claims.
+- [ ] Generate machine-readable analyses and source-linked figures.
+- [ ] Draft validation, sensitivity, strengths, limitations, conclusion, and abstract.
+- [ ] Score the full Chinese paper; every dimension is at least 7.5 and overall is at least 8.0.
+- [ ] Run `workflow.py check --gate phase-3`.
+- [ ] Write a checkpoint and follow the selected execution mode.
 
-## Phase 4 Checklist
+## English Branch
 
-1. Compile the final PDF.
-2. Count pages using the contest's stated rule before making late edits.
-3. Review LaTeX logs for errors, undefined references, missing citations, overfull boxes that affect output, missing figures, and bibliography failures.
-4. Check PDF layout, figure placement, caption quality, table overflow, page numbering, and typo-level issues.
-5. Cross-check suspicious PDF issues in the LaTeX source.
-6. Confirm AI-use report handling according to the contest rule.
-7. Deliver the final paper and workspace guide.
-8. Stop.
+- [ ] Lock a bilingual glossary from the terminology ledger.
+- [ ] Translate the finalized Chinese LaTeX section by section.
+- [ ] Preserve labels, citations, equations, values, and table/figure identifiers.
+- [ ] Scan for untranslated Chinese, command damage, numerical drift, and term inconsistency.
+
+## Phase 4
+
+- [ ] Compile from a clean build directory.
+- [ ] Check logs for errors, missing files, undefined references/citations, and layout-affecting warnings.
+- [ ] Count pages using the registered rule.
+- [ ] Render and inspect every PDF page.
+- [ ] Run `audit_workspace.py --write-report`.
+- [ ] Build required archives with SHA-256 manifests and verify them.
+- [ ] Run `workflow.py check --gate phase-4`.
+- [ ] Deliver the final paper, audits, and archive map.
 
 ## Blocker Rule
 
-If any mandatory package, template, network source, data source, compilation dependency, or permission is missing, stop and ask the user. Do not substitute another method unless the user explicitly approves it.
+Stop when a mandatory dependency, rule, source, permission, template, input, or evidence item is unavailable. Record the exact blocker and attempted checks. Do not replace the blocked requirement with a weaker workaround without explicit user approval.

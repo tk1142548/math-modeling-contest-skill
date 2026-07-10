@@ -1,25 +1,22 @@
 # Workspace Layout
 
-Create one contest workspace per problem set.
-
-Recommended layout:
-
 ```text
 contest-workspace/
 ├── 00-admin/
 │   ├── contest-profile.md
+│   ├── rules-evidence.md
+│   ├── global-paper-skeleton.md
+│   ├── project-state.json
 │   └── progress-checkpoints.md
 ├── 01-shared/
 │   ├── problem/
-│   ├── data/
-│   │   ├── raw/
-│   │   ├── processed/
-│   │   └── external/
-│   ├── literature/
-│   │   ├── literature-notes.md
-│   │   └── refs.bib
-│   └── style/
-│       └── figure-style.md
+│   ├── data/{raw,processed,external}/
+│   ├── literature/{literature-notes.md,refs.bib}/
+│   ├── style/{figure-style.md,figure-manifest.csv}/
+│   ├── evidence-ledger.csv
+│   ├── data-manifest.csv
+│   ├── terminology-ledger.csv
+│   └── assumption-register.md
 ├── 02-captain/
 │   ├── reviews/
 │   ├── decisions/
@@ -27,27 +24,22 @@ contest-workspace/
 ├── 03-modeler/
 │   ├── phase-1/
 │   │   ├── background-analysis.md
-│   │   └── idea-draft.md
-│   └── questions/
-│       ├── q1/
-│       ├── q2/
-│       ├── q3/
-│       └── q4/
-├── 04-coder/
-│   └── questions/
-│       ├── q1/
-│       │   ├── src/
-│       │   ├── data-prep/
-│       │   ├── results/
-│       │   └── figures/
-│       ├── q2/
-│       ├── q3/
-│       └── q4/
+│   │   ├── idea-draft.md
+│   │   ├── model-scorecard.md
+│   │   └── validation-plan.md
+│   └── questions/q*/
+├── 04-coder/questions/q*/
+│   ├── src/
+│   ├── config/
+│   ├── data-prep/
+│   ├── results/
+│   ├── figures/
+│   └── README.md
 ├── 05-writer/
 │   ├── prompts/
 │   ├── chinese-project/
-│   └── english-project/        # only for English submission
-├── 06-translator/              # only for English submission
+│   └── english-project/
+├── 06-translator/
 │   ├── glossary/
 │   ├── requests/
 │   └── translated-sections/
@@ -58,13 +50,12 @@ contest-workspace/
 
 Rules:
 
-1. Keep shared raw inputs under `01-shared/`.
-2. Let each role write only to its own folder and shared agreed output folders.
-3. Put captain review memos in `02-captain/reviews/`.
-4. Put question-specific modeling notes in `03-modeler/questions/q*/`.
-5. Put executable code, preprocessing scripts, outputs, figures, and a per-question run README in `04-coder/questions/q*/`.
-6. Put LaTeX templates and compiled projects in `05-writer/`.
-   The initial project content should come from the skill's bundled writer templates, not from a newly improvised LaTeX scaffold.
-7. Put translation artifacts only in `06-translator/`.
-8. Keep the log folder append-only except for typo fixes.
-9. Treat `01-shared/literature/refs.bib` as the shared bibliography source. Synchronize the writer project's `refs.bib` from it when drafting, and record the sync in the log.
+1. Keep official and external inputs under `01-shared/`; keep raw data immutable.
+2. Let each role write to its own folder. Shared ledgers are updated only with source-backed entries.
+3. Store captain reviews and exemptions under `02-captain/`.
+4. Store question contracts in `03-modeler/questions/q*/`.
+5. Store code, configuration, machine-readable results, figure source data, and run instructions in `04-coder/questions/q*/`.
+6. Keep one Chinese and, when needed, one English LaTeX project under `05-writer/`.
+7. Treat `01-shared/literature/refs.bib` as the bibliography source of truth and log each sync to writer projects.
+8. Treat `00-admin/project-state.json` as machine state and `99-logs/master-iteration-log.md` as human review history.
+9. Keep internal model scorecards and rejected alternatives out of the final paper and public release artifacts.

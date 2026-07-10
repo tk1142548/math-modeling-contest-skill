@@ -1,4 +1,4 @@
 interface:
   display_name: "Math Modeling Contest"
-  short_description: "Staged math modeling contest workflow with role gates and reproducible outputs"
-  default_prompt: "Use $math-modeling-contest to organize a math modeling contest workspace, register contest rules, coordinate captain/modeler/coder/writer roles, and prepare the final paper."
+  short_description: "Gated, reproducible university modeling contests"
+  default_prompt: "Use $math-modeling-contest to run this contest entry from verified rules through reproducible models, audited writing, and final delivery."
