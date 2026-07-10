@@ -104,6 +104,8 @@ class SkillTests(unittest.TestCase):
             result = run_script("audit_workspace.py", "--root", root, "--write-report")
             self.assertEqual(result.returncode, 2)
             report = json.loads((root / "00-admin/workspace-audit.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["workspace"], "workspace")
+            self.assertNotIn(str(root.parent), json.dumps(report))
             codes = {item["code"] for item in report["findings"]}
             self.assertIn("placeholder", codes)
             self.assertIn("untranslated-cjk", codes)

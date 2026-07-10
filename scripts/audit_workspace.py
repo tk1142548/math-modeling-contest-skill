@@ -156,7 +156,9 @@ def audit(root: Path) -> dict:
     warnings = sum(item["severity"] == "warning" for item in findings)
     return {
         "generated_at": now_utc(),
-        "workspace": str(root),
+        # Keep reports portable and avoid leaking a machine-local absolute path
+        # into reproducibility archives.
+        "workspace": root.name,
         "language_mode": language,
         "errors": errors,
         "warnings": warnings,
