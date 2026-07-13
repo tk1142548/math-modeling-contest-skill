@@ -27,8 +27,8 @@ Every selected query-log source must have one unique `source_key` that resolves 
 
 ## Default contest-depth target
 
-For a 20--25 page MCM-style paper, register at least 15 verified bibliography entries, at
-least 10 T1 or T2 primary/authoritative sources, and at least 12 distinct in-text citation
+For a 20--25 page MCM-style paper, register at least 20 verified bibliography entries, at
+least 14 T1 or T2 primary/authoritative sources, and at least 14 distinct in-text citation
 keys. Every central external parameter needs a source or must be marked as an assumption
 with a sensitivity test. These are minimum coverage gates, not a quota: continue searching
 until every model and major factual claim has defensible support.

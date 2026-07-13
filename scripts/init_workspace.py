@@ -109,10 +109,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--paper-min-pages", type=int, default=20)
     parser.add_argument("--paper-max-pages", type=int, default=25)
-    parser.add_argument("--min-literature", type=int, default=15)
-    parser.add_argument("--min-primary-literature", type=int, default=10)
-    parser.add_argument("--min-numbered-figures", type=int, default=12)
-    parser.add_argument("--min-numbered-tables", type=int, default=8)
+    parser.add_argument("--min-literature", type=int, default=20)
+    parser.add_argument("--min-primary-literature", type=int, default=14)
+    parser.add_argument("--min-numbered-figures", type=int, default=14)
+    parser.add_argument("--min-numbered-tables", type=int, default=9)
     parser.add_argument(
         "--resume",
         action="store_true",

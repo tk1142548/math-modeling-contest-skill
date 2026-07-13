@@ -67,10 +67,10 @@ python scripts/init_workspace.py `
   --collaboration-mode multi-agent-required `
   --paper-min-pages 20 `
   --paper-max-pages 25 `
-  --min-literature 15 `
-  --min-primary-literature 10 `
-  --min-numbered-figures 12 `
-  --min-numbered-tables 8
+  --min-literature 20 `
+  --min-primary-literature 14 `
+  --min-numbered-figures 14 `
+  --min-numbered-tables 9
 ```
 
 Then place official files under `01-shared/`, register the contest profile, and run the first gate:

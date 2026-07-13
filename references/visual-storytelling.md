@@ -8,7 +8,7 @@ than individual image files alone.
 
 Write `01-shared/style/visual-storyboard.md` after the global architecture. Map each visual
 to one reader question, one core conclusion, the preceding claim, and the next decision.
-For a 20--25 page MCM-style paper, register at least 12 numbered figures, 8 numbered tables,
+For a 20--25 page MCM-style paper, register at least 14 numbered figures, 9 numbered tables,
 and 6 distinct figure types unless the problem genuinely requires a stricter profile.
 
 Use a deliberate mix such as system architecture, timeline or capacity buildup, network or
