@@ -26,6 +26,10 @@ Regardless of weighted score, do not pass a stage with:
 - undefined references or citations in the final PDF
 - a counted page total outside the registered target range without an official-rule conflict
 - an unmet literature coverage gate or central parameter without evidence or sensitivity treatment
+- a selected source without an active verification event, or a numeric-critical source without a hashed raw snapshot and complete numerical lineage
+- an unresolved high-impact conflict among official statements, data, attachments, or template instructions
+- a core model method without direct literature support, or a critical state, constraint, or objective input without a registered parameter or assumption
+- unexplained bibliography or template compilation warnings in the final build receipt
 - required multi-agent work without valid author/reviewer separation, hashed handoffs, and verified review rounds
 - illegible, clipped, overlapping, font-inconsistent, or source-untraceable central figures
 

@@ -2,6 +2,11 @@
 
 Use `99-logs/master-iteration-log.md` as the single source of truth for review rounds.
 
+Machine gate runs additionally write one stage execution receipt under
+`00-admin/quality-audits/`. The receipt binds the workspace-local entrypoint, immutable
+toolchain manifest, project-state hash, exact command, completion time, and exit code. A review
+snapshot without this receipt and `09-reproducibility/scripts/` is not independently replayable.
+
 Mandatory rule:
 
 - Log every captain review round immediately after the review. If edits are requested, mark actual changes as `pending`; update the same round after the assigned role finishes the edits.

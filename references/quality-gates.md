@@ -19,6 +19,15 @@ Before coding, specify:
 
 Candidate comparisons are internal. The final paper explains the accepted model without narrating discarded options.
 
+Before model acceptance, verify the evidence contracts:
+
+- selected literature keys are unique and each binds a valid append-only verification event
+- numeric-critical sources preserve local raw snapshots, hashes, license or terms, and acquisition times
+- every high-impact official ambiguity has evidence-based or multi-scenario resolution
+- every core method has a direct selected method source
+- every critical state, constraint, and objective input maps to a validated parameter or explicit assumption
+- every critical activity factor has a complete raw source to processing script to derived table to parameter lineage
+
 ## Numerical Gate
 
 Run applicable checks:

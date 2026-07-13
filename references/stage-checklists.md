@@ -4,6 +4,7 @@
 
 - [ ] Register contest, problem, language, question count, deadline, page rule, template rule, AI-use rule, deliverables, and execution mode.
 - [ ] Preserve official statements, attachments, and template with provenance and hashes.
+- [ ] Complete the official ambiguity register or a reviewed-no-conflict attestation.
 - [ ] Complete `rules-evidence.md` from authoritative sources.
 - [ ] Compile an empty registered template and record the evidence.
 - [ ] Approve a global paper skeleton and page budget.
@@ -11,22 +12,24 @@
 - [ ] Confirm canonical visual schema: global figures at least 15, tables at least 9, at least six figure types, every modeled question at least two local figures, and only registered letter-only questions at zero.
 - [ ] Independently review prompt provenance and obtain later approval from a distinct registered captain.
 - [ ] Run `workflow.py check --gate phase-0`.
+- [ ] Verify the immutable workspace-local toolchain manifest and script hashes.
 - [ ] Write a checkpoint and follow interactive or continuous mode.
 
 ## Phase 1
 
 - [ ] Parse objectives, outputs, constraints, ambiguities, and cross-question dependencies.
 - [ ] Register literature, external facts, data, terminology, and assumptions.
-- [ ] Complete the literature search plan, query log, verified source notes, BibTeX, and coverage matrix.
+- [ ] Complete the literature search plan, query log, append-only verification events, verified source notes, BibTeX, and coverage matrix.
+- [ ] Bind numeric-critical sources to raw snapshots and complete the raw-to-parameter lineage matrix.
 - [ ] Register independent agents and hashed role runs and handoffs.
 - [ ] Compare candidate model families in the internal scorecard.
 - [ ] Write the global architecture and validation plan.
-- [ ] Complete the model-depth matrix, question depth contracts, locked figure style, and visual storyboard.
+- [ ] Complete the model-depth matrix, question depth contracts, method-literature coverage, critical-input coverage, locked figure style, and visual storyboard.
 - [ ] Run at least one captain review round.
 - [ ] Score the foundation; the overall foundation score is at least 8.5 and no hard-fail item remains.
 - [ ] Compile each canonical Markdown request and freeze its exact executable request, complete inputs, and complete acceptance records before drafting `problem-analysis` and `assumptions-architecture`.
 - [ ] Invoke the registered writer from each immutable package; record registered-template page evidence and complete the bound versioned-output receipts.
-- [ ] Run `audit_quality_contracts.py --stage phase-1`.
+- [ ] Run the workspace-local `audit_quality_contracts.py --stage phase-1 --write-report` and preserve its execution receipt.
 - [ ] Run `workflow.py check --gate phase-1`.
 - [ ] Write a checkpoint and follow the selected execution mode.
 
@@ -54,8 +57,9 @@
 - [ ] Draft validation, sensitivity, strengths, limitations, conclusion, and abstract.
 - [ ] Freeze and complete writer invocation evidence for robustness and evaluation, conclusion, and abstract.
 - [ ] Complete at least three independent full-paper review rounds ending in a pass with no blocker or major defect.
+- [ ] Compile the final bibliography and template; capture and explain every warning in the hash-bound compile receipt.
 - [ ] Score the full Chinese paper; every dimension is at least 8.0 and overall is at least 8.7.
-- [ ] Run `audit_quality_contracts.py --stage phase-3`.
+- [ ] Run the workspace-local `audit_quality_contracts.py --stage phase-3 --write-report`.
 - [ ] Run `workflow.py check --gate phase-3`.
 - [ ] Write a checkpoint and follow the selected execution mode.
 

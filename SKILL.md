@@ -43,6 +43,10 @@ subagents and register that constraint before Phase 1.
 17. Before every substantive draft, freeze the approved canonical prompt, exact compiled request, complete section-specific input categories, complete figure/citation/review acceptance records, registered writer, versioned legal output path, and registered page budget with `scripts/record_prompt_run.py freeze`. Complete the receipt only after a bound runtime invocation record and registered-template page-count evidence exist. A copied prompt, weakened alternate request, incomplete input manifest, overwritten draft, or post-hoc receipt does not pass.
 18. Plan figures as a visual narrative. Lock paper-matching fonts, semantic colors, legend rules, figure types, and caption claims before plotting; regenerate any figure with overlap, clipping, inconsistent fonts, or weak decision value.
 19. For English submissions, freeze and complete one structured translation request per required section with three distinct registered identities: writer, source reviewer, and translator. Bind the full control-input set. Phase 4 requires a complete receipt set and a current passing ordered machine-fidelity report.
+20. A literature-query row is not source verification. Record every selected source with `scripts/record_literature_event.py`, bind its active event ID in the query log, and use append-only corrections when verification is superseded. Numeric-critical sources require a local raw snapshot, SHA-256, license or terms, and acquisition time.
+21. Register every material contradiction in the official statement. A high-impact ambiguity blocks model acceptance until an evidence-based resolution or explicit multi-scenario contract is recorded; when none exists, record a reviewed-no-conflict attestation.
+22. Bind every core method to a direct selected source, every critical state/constraint/objective input to a valid parameter or explicit assumption, and every critical activity factor through raw source, processing script, derived table, and parameter ID.
+23. After initialization, frozen gates run only from `09-reproducibility/scripts/`. Preserve the immutable toolchain manifest and per-stage execution receipt in every review snapshot so isolated replay never depends on the current skill installation.
 
 Record collaboration evidence with `scripts/record_collaboration_event.py`; do not hand-edit hashes.
 
@@ -62,15 +66,16 @@ python scripts/init_workspace.py --root <contest-workspace> --questions 4 --engl
 Use `--resume` to add missing scaffold files without overwriting work. Use `--force` only for a disposable workspace.
 5. Copy official statements, attachments, and templates into `01-shared/`; record source URLs, access times, and hashes.
 6. Compile the empty official template before content is written. The bundled template is a drafting fallback, not proof that it is the current official submission template.
+7. Complete `official-ambiguity-register.csv`, including a reviewed-no-conflict attestation when the official inputs are internally consistent.
 
 ## State and Gate Commands
 
-Run these from the skill folder:
+After initialization, run gates from the workspace-local immutable toolchain:
 
 ```powershell
-python scripts/workflow.py status --root <contest-workspace>
-python scripts/workflow.py check --root <contest-workspace> --gate phase-0
-python scripts/workflow.py advance --root <contest-workspace> --gate phase-0
+python <contest-workspace>/09-reproducibility/scripts/workflow.py status --root <contest-workspace>
+python <contest-workspace>/09-reproducibility/scripts/workflow.py check --root <contest-workspace> --gate phase-0
+python <contest-workspace>/09-reproducibility/scripts/workflow.py advance --root <contest-workspace> --gate phase-0
 ```
 
 Valid gates are `phase-0`, `phase-1`, `q1` through `qN`, `phase-3`, and `phase-4`. `advance` refuses an out-of-order transition or a failed contract.
@@ -94,6 +99,7 @@ Execute:
 5. Register the quality profile, including counted pages, literature coverage, model depth, collaboration, review rounds, and visual targets.
    Register every letter-only official task with `--letter-question qN`; its local figure minimum becomes zero while the full-paper figure target remains binding. All other questions retain at least two figures.
 6. Run `workflow.py check --gate phase-0`, log the checkpoint, and follow the selected execution mode.
+7. Confirm `09-reproducibility/toolchain-manifest.json` binds the workspace-local audit, workflow, prompt, translation, and evidence scripts before freezing any review package.
 
 ### Phase 1: Evidence, Decomposition, and Model Architecture
 
@@ -107,12 +113,12 @@ Execute:
 
 1. Register the agent roster, give each agent a bounded role task, and record hashed inputs and outputs.
 2. Parse objectives, outputs, constraints, ambiguities, coupled decisions, and data gaps.
-3. Execute the formal search protocol. Complete the search plan, query log, verified notes, BibTeX, coverage matrix, evidence ledger, data manifest, terminology ledger, and assumption register before architecture acceptance.
+3. Execute the formal search protocol. Complete the search plan, query log, append-only verification events, verified notes, BibTeX, coverage matrix, evidence ledger, data manifest, terminology ledger, assumption register, and numeric lineage matrix before architecture acceptance.
 4. Compare viable model families in an internal scorecard. Test fit to the question, data demand, validation path, interpretability, numerical risk, and contest time/page budget.
-5. Draft the global model architecture, model-depth matrix, question depth contracts, dependency graph, validation plan, page architecture, and visual storyboard.
+5. Draft the global model architecture, model-depth matrix, question depth contracts, method-literature coverage, critical-input coverage, dependency graph, validation plan, page architecture, and visual storyboard.
 6. Let an independent reviewer challenge the foundation and let the captain score it. Revise until all hard gates pass and the contest rubric foundation score is at least 8.5/10.
 7. Freeze and complete separate writer invocations for `problem-analysis` and `assumptions-architecture` using only captain-accepted evidence.
-8. Run `audit_quality_contracts.py --stage phase-1`, then run `workflow.py check --gate phase-1`, log the checkpoint, and follow the selected execution mode.
+8. Run the workspace-local `audit_quality_contracts.py --stage phase-1 --write-report`, then run the workspace-local `workflow.py check --gate phase-1`; preserve their hashes, project-state hash, command, time, and exit code in the snapshot.
 
 ### Phase 2: Question Loop
 
@@ -133,9 +139,10 @@ For each question `qk`:
 2. Let the coder run the requested analyses and store machine-readable outputs and figure source data.
 3. Draft sensitivity, validation, strengths, limitations, and conclusion sections. Write the abstract last.
 4. Freeze and complete writer invocations for robustness and evaluation, conclusion, and abstract.
-5. Run at least three independent full-paper review rounds across model validity, numerical traceability, evidence and citations, visual narrative, writing, compliance, and page architecture. Require a final `pass` with no open blocker or major defect.
-6. Score the full Chinese paper with [references/contest-rubric.md](references/contest-rubric.md). Revise any dimension below 8.0 and require an overall score of at least 8.7 before translation.
-7. Run `audit_quality_contracts.py --stage phase-3`, then run `workflow.py check --gate phase-3`, log the checkpoint, and follow the selected execution mode.
+5. Compile the final bibliography and registered template, capture every warning from the actual log, and independently explain and accept each safe warning; any uncaptured or unexplained warning blocks synthesis.
+6. Run at least three independent full-paper review rounds across model validity, numerical traceability, evidence and citations, visual narrative, writing, compliance, and page architecture. Require a final `pass` with no open blocker or major defect.
+7. Score the full Chinese paper with [references/contest-rubric.md](references/contest-rubric.md). Revise any dimension below 8.0 and require an overall score of at least 8.7 before translation.
+8. Run the workspace-local `audit_quality_contracts.py --stage phase-3 --write-report`, then run the workspace-local `workflow.py check --gate phase-3`, log the checkpoint, and follow the selected execution mode.
 
 ### English Submission Branch
 
@@ -161,9 +168,9 @@ python scripts/inspect_pdf.py --root <contest-workspace> --paper <final-paper.pd
 5. Run:
 
 ```powershell
-python scripts/audit_quality_contracts.py --root <contest-workspace> --stage phase-4 --write-report
-python scripts/audit_workspace.py --root <contest-workspace> --write-report
-python scripts/workflow.py check --root <contest-workspace> --gate phase-4
+python <contest-workspace>/09-reproducibility/scripts/audit_quality_contracts.py --root <contest-workspace> --stage phase-4 --write-report
+python <contest-workspace>/09-reproducibility/scripts/audit_workspace.py --root <contest-workspace> --write-report
+python <contest-workspace>/09-reproducibility/scripts/workflow.py check --root <contest-workspace> --gate phase-4
 ```
 
 6. Build two archives when requested: the official submission package and the reproducibility bundle. Use `scripts/build_archive.py`; each archive must contain a SHA-256 manifest.
@@ -183,6 +190,7 @@ python scripts/workflow.py check --root <contest-workspace> --gate phase-4
 - [references/ai-writing-prompts.txt](references/ai-writing-prompts.txt): approved canonical section-drafting prompt
 - [references/writer-prompts/adaptation-manifest.json](references/writer-prompts/adaptation-manifest.json): immutable original, approved canonical adaptation, reviewed diff, hashes, and approval provenance
 - [references/literature-workflow.md](references/literature-workflow.md): search, verification, coverage, and citation audit
+- [references/literature-verification-event-schema.json](references/literature-verification-event-schema.json): immutable source-verification event fields and hashes
 - [references/collaboration-and-review.md](references/collaboration-and-review.md): multi-agent evidence, handoffs, prompt receipts, and reviewer loops
 - [references/invocation-and-translation-protocol.md](references/invocation-and-translation-protocol.md): pre-invocation packages, completion records, translation receipts, and machine-fidelity commands
 - [references/model-depth-and-page-budget.md](references/model-depth-and-page-budget.md): substantive model depth and 20--25 page architecture

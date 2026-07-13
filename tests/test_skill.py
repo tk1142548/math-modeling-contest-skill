@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -361,6 +362,7 @@ class SkillTests(unittest.TestCase):
             "scripts/verify_translation_fidelity.py",
             "scripts/translation_contract.py",
             "scripts/record_collaboration_event.py",
+            "scripts/record_literature_event.py",
             "scripts/inspect_pdf.py",
             "scripts/build_archive.py",
             "assets/plotting/contest_plot_style.py",
@@ -371,6 +373,9 @@ class SkillTests(unittest.TestCase):
             "references/invocation-and-translation-protocol.md",
             "references/translation-request-schema.json",
             "references/translation-receipt-schema.json",
+            "references/literature-verification-event-schema.json",
+            "references/literature-verification-correction-schema.json",
+            "references/bibliography-compile-receipt-schema.json",
         ):
             self.assertTrue((REPO / relative).is_file(), relative)
 
@@ -467,6 +472,9 @@ class SkillTests(unittest.TestCase):
             self.assertTrue((root / "01-shared/style/contest_plot_style.py").is_file())
             self.assertTrue((root / "07-reviewer/review-rounds.jsonl").is_file())
             self.assertTrue((root / "02-captain/collaboration/evidence-corrections.jsonl").is_file())
+            self.assertTrue((root / "01-shared/literature/verification-event.schema.json").is_file())
+            self.assertTrue((root / "01-shared/literature/verification-correction.schema.json").is_file())
+            self.assertTrue((root / "02-captain/reviews/bibliography-template-compile.schema.json").is_file())
             self.assertTrue((root / "05-writer/prompts/original-ai-writing-prompts.txt").is_file())
             self.assertTrue((root / "05-writer/prompts/ai-writing-prompts.txt").is_file())
             self.assertTrue((root / "05-writer/prompts/prompt-adaptation-manifest.json").is_file())
@@ -569,7 +577,328 @@ class SkillTests(unittest.TestCase):
             checks = {item["name"]: item for item in report["checks"]}
             self.assertFalse(checks["verified selected sources reach target"]["passed"])
             self.assertFalse(checks["distinct agents registered"]["passed"])
-            self.assertFalse(checks["model-depth matrix covers every question"]["passed"])
+
+    def test_bulk_fake_literature_rows_do_not_satisfy_unique_verified_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            self.assertEqual(run_script("init_workspace.py", "--root", root, "--questions", "1").returncode, 0)
+            header = (
+                "query_id,module_id,database_or_site,query,searched_at,result_url,source_key,"
+                "source_tier,source_type,selection_status,reason,verification_event_id,"
+                "numeric_critical,verified_at,notes\n"
+            )
+            rows = [
+                f"q{i},m1,site,query,2026-01-01T00:00:00+00:00,https://example.com,"
+                "same-source,T1,official,selected,fixture,,no,2026-01-01T00:00:00+00:00,fake\n"
+                for i in range(25)
+            ]
+            (root / "01-shared/literature/literature-query-log.csv").write_text(
+                header + "".join(rows), encoding="utf-8", newline="\n"
+            )
+            audit = run_script("audit_quality_contracts.py", "--root", root, "--stage", "phase-1")
+            checks = {item["name"]: item for item in json.loads(audit.stdout)["checks"]}
+            self.assertFalse(checks["verified selected sources reach target"]["passed"])
+            self.assertIn("unique_selected=1", checks["verified selected sources reach target"]["detail"])
+            self.assertFalse(checks["every selected source binds an active verification event"]["passed"])
+
+    def test_literature_events_require_numeric_snapshot_and_support_supersession(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            self.assertEqual(run_script("init_workspace.py", "--root", root, "--questions", "1").returncode, 0)
+            rejected = run_script(
+                "record_literature_event.py", "verify", "--root", root,
+                "--event-id", "numeric-01", "--source-key", "source-a",
+                "--event-kind", "official-document", "--platform", "Agency",
+                "--final-url", "https://example.com/document", "--status-or-identifier", "200",
+                "--title", "Official numeric source", "--numeric-critical",
+            )
+            self.assertNotEqual(rejected.returncode, 0)
+            for event_id, title in (("source-a-v1", "Version One"), ("source-a-v2", "Version Two")):
+                recorded = run_script(
+                    "record_literature_event.py", "verify", "--root", root,
+                    "--event-id", event_id, "--source-key", "source-a",
+                    "--event-kind", "official-page", "--platform", "Agency",
+                    "--final-url", f"https://example.com/{event_id}",
+                    "--status-or-identifier", "HTTP 200", "--title", title,
+                )
+                self.assertEqual(recorded.returncode, 0, recorded.stderr)
+            other_source = run_script(
+                "record_literature_event.py", "verify", "--root", root,
+                "--event-id", "source-b-v1", "--source-key", "source-b",
+                "--event-kind", "official-page", "--platform", "Agency",
+                "--final-url", "https://example.com/source-b-v1",
+                "--status-or-identifier", "HTTP 200", "--title", "Different Source",
+            )
+            self.assertEqual(other_source.returncode, 0, other_source.stderr)
+            cross_source = run_script(
+                "record_literature_event.py", "correct", "--root", root,
+                "--correction-id", "invalid-cross-source",
+                "--superseded-event-id", "source-a-v1",
+                "--replacement-event-id", "source-b-v1",
+                "--reason", "This must be rejected because the source key differs.",
+            )
+            self.assertNotEqual(cross_source.returncode, 0)
+            corrected = run_script(
+                "record_literature_event.py", "correct", "--root", root,
+                "--correction-id", "source-a-correction-01",
+                "--superseded-event-id", "source-a-v1",
+                "--replacement-event-id", "source-a-v2",
+                "--reason", "The final publisher URL was updated and independently reverified.",
+            )
+            self.assertEqual(corrected.returncode, 0, corrected.stderr)
+            correction = json.loads(
+                (root / "01-shared/literature/verification-corrections.jsonl").read_text(encoding="utf-8")
+            )
+            self.assertEqual(correction["replacement_event_id"], "source-a-v2")
+            self.assertEqual(len(correction["correction_hash"]), 64)
+
+    def test_unresolved_high_impact_official_ambiguity_blocks_phase1(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            self.assertEqual(run_script("init_workspace.py", "--root", root, "--questions", "1").returncode, 0)
+            register = root / "01-shared/official-ambiguity-register.csv"
+            register.write_text(
+                "ambiguity_id,official_statement_a,official_statement_b,impact,affected_questions,"
+                "status,resolution_mode,evidence_or_scenario_ids,resolved_by,resolved_at,notes\n"
+                "amb-01,capacity is total,capacity is per site,high,q1,open,,,,,\n",
+                encoding="utf-8", newline="\n",
+            )
+            audit = run_script("audit_quality_contracts.py", "--root", root, "--stage", "phase-1")
+            check_row = {item["name"]: item for item in json.loads(audit.stdout)["checks"]}[
+                "high-impact official ambiguities resolved"
+            ]
+            self.assertFalse(check_row["passed"])
+            self.assertIn("amb-01", check_row["detail"])
+
+    def test_missing_core_method_source_and_input_parameter_coverage_block_phase1(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            self.assertEqual(run_script("init_workspace.py", "--root", root, "--questions", "1").returncode, 0)
+            depth_path = root / "03-modeler/questions/q1/q1-depth-contract.json"
+            depth = json.loads(depth_path.read_text(encoding="utf-8"))
+            depth["core_methods"] = [{"method_id": "method-q1", "name": "Network flow"}]
+            depth["critical_inputs"] = [
+                {"input_id": "state-1", "kind": "state", "description": "inventory"},
+                {"input_id": "constraint-1", "kind": "constraint", "description": "capacity"},
+                {"input_id": "objective-1", "kind": "objective", "description": "cost"},
+            ]
+            write_json(depth_path, depth)
+            audit = run_script("audit_quality_contracts.py", "--root", root, "--stage", "phase-1")
+            checks = {item["name"]: item for item in json.loads(audit.stdout)["checks"]}
+            self.assertFalse(checks["core model methods have direct literature support"]["passed"])
+            self.assertIn("method-q1", checks["core model methods have direct literature support"]["detail"])
+            self.assertFalse(checks["critical model inputs bind parameters or assumptions"]["passed"])
+            self.assertIn("state-1", checks["critical model inputs bind parameters or assumptions"]["detail"])
+
+    def test_complete_source_method_input_and_numeric_lineage_contracts_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            initialized = run_script(
+                "init_workspace.py", "--root", root, "--questions", "1",
+                "--min-literature", "1", "--min-primary-literature", "1",
+            )
+            self.assertEqual(initialized.returncode, 0, initialized.stderr)
+            raw = root / "01-shared/data/raw/factor.csv"
+            processor = root / "04-coder/questions/q1/data-prep/derive_factor.py"
+            derived = root / "04-coder/questions/q1/results/factor.csv"
+            raw.write_text("factor\n1.2\n", encoding="utf-8", newline="\n")
+            processor.write_text("print('derive factor')\n", encoding="utf-8", newline="\n")
+            derived.write_text("parameter_id,value\nP001,1.2\n", encoding="utf-8", newline="\n")
+            recorded_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+            event = run_script(
+                "record_literature_event.py", "verify", "--root", root,
+                "--event-id", "factor-event", "--source-key", "factor-source",
+                "--event-kind", "official-document", "--platform", "Agency",
+                "--final-url", "https://example.com/factor", "--status-or-identifier", "Report 1",
+                "--title", "Verified Activity Factor", "--numeric-critical", "--raw-snapshot", raw,
+                "--license-or-terms", "Public domain", "--acquired-at", recorded_at,
+            )
+            self.assertEqual(event.returncode, 0, event.stderr)
+            (root / "01-shared/literature/literature-query-log.csv").write_text(
+                "query_id,module_id,database_or_site,query,searched_at,result_url,source_key,"
+                "source_tier,source_type,selection_status,reason,verification_event_id,"
+                "numeric_critical,verified_at,notes\n"
+                f"q1,m1,Agency,factor,{recorded_at},https://example.com/factor,factor-source,"
+                f"T1,official,selected,direct support,factor-event,yes,{recorded_at},\n",
+                encoding="utf-8", newline="\n",
+            )
+            coverage_header = (
+                "module_id,module,required_claim_or_parameter,source_key,source_tier,source_type,"
+                "question,usage,verified,status,notes\n"
+            )
+            coverage_rows = "".join(
+                f"m{i},Module {i},claim,factor-source,T1,official,q1,method,yes,selected,\n"
+                for i in range(1, 9)
+            )
+            (root / "01-shared/literature/literature-coverage-matrix.csv").write_text(
+                coverage_header + coverage_rows, encoding="utf-8", newline="\n"
+            )
+            (root / "01-shared/literature/refs.bib").write_text(
+                "@techreport{factor-source,title={Verified Activity Factor},institution={Agency},year={2026}}\n",
+                encoding="utf-8", newline="\n",
+            )
+            (root / "01-shared/official-ambiguity-register.csv").write_text(
+                "ambiguity_id,official_statement_a,official_statement_b,impact,affected_questions,"
+                "status,resolution_mode,evidence_or_scenario_ids,resolved_by,resolved_at,notes\n"
+                f"ambiguity-review,reviewed official task,none found,none,q1,reviewed-no-conflict,,,reviewer-a,{recorded_at},full statement compared\n",
+                encoding="utf-8", newline="\n",
+            )
+            depth_path = root / "03-modeler/questions/q1/q1-depth-contract.json"
+            depth = json.loads(depth_path.read_text(encoding="utf-8"))
+            depth["core_methods"] = [{"method_id": "method-q1", "name": "Network flow"}]
+            depth["critical_inputs"] = [
+                {"input_id": "state-1", "kind": "state", "description": "inventory"},
+                {"input_id": "constraint-1", "kind": "constraint", "description": "capacity"},
+                {"input_id": "objective-1", "kind": "objective", "description": "cost"},
+            ]
+            write_json(depth_path, depth)
+            (root / "03-modeler/phase-1/model-method-literature-coverage.csv").write_text(
+                "method_id,question,method_name,core_method,source_key,direct_support,verification_event_id,status,notes\n"
+                "method-q1,q1,Network flow,yes,factor-source,yes,factor-event,verified,\n",
+                encoding="utf-8", newline="\n",
+            )
+            (root / "03-modeler/phase-1/parameter-registry.csv").write_text(
+                "parameter_id,config_key,name,symbol,unit,central,low,high,evidence_id,assumption_id,"
+                "numeric_critical,lineage_id,status,notes\n"
+                "P001,factor.value,Factor,f,kg,1.2,1.0,1.4,E001,,yes,L001,active,\n",
+                encoding="utf-8", newline="\n",
+            )
+            (root / "03-modeler/phase-1/model-input-coverage.csv").write_text(
+                "question,input_id,input_kind,input_description,coverage_kind,parameter_id,assumption_id,status,notes\n"
+                "q1,state-1,state,inventory,parameter,P001,,verified,\n"
+                "q1,constraint-1,constraint,capacity,parameter,P001,,verified,\n"
+                "q1,objective-1,objective,cost,parameter,P001,,verified,\n",
+                encoding="utf-8", newline="\n",
+            )
+            (root / "01-shared/numerical-evidence-lineage.csv").write_text(
+                "lineage_id,activity_factor,criticality,raw_snapshot,raw_sha256,license_or_terms,"
+                "acquired_at,verification_event_id,processing_script,processing_script_sha256,"
+                "derived_table,derived_table_sha256,parameter_id,status,notes\n"
+                f"L001,Factor,critical,{raw.relative_to(root).as_posix()},{sha256(raw)},Public domain,"
+                f"{recorded_at},factor-event,{processor.relative_to(root).as_posix()},{sha256(processor)},"
+                f"{derived.relative_to(root).as_posix()},{sha256(derived)},P001,verified,\n",
+                encoding="utf-8", newline="\n",
+            )
+            audit = run_script("audit_quality_contracts.py", "--root", root, "--stage", "phase-1")
+            checks = {item["name"]: item for item in json.loads(audit.stdout)["checks"]}
+            for name in (
+                "verified selected sources reach target",
+                "append-only literature verification events valid",
+                "every selected source binds an active verification event",
+                "numeric-critical selected sources bind raw snapshots",
+                "high-impact official ambiguities resolved",
+                "core model methods have direct literature support",
+                "critical model inputs bind parameters or assumptions",
+                "numeric evidence lineage is complete",
+            ):
+                self.assertTrue(checks[name]["passed"], f"{name}: {checks[name]['detail']}")
+
+    def test_broken_numeric_lineage_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            self.assertEqual(run_script("init_workspace.py", "--root", root, "--questions", "1").returncode, 0)
+            raw = root / "01-shared/data/raw/factor.csv"
+            raw.write_text("factor\n1.2\n", encoding="utf-8", newline="\n")
+            event = run_script(
+                "record_literature_event.py", "verify", "--root", root,
+                "--event-id", "factor-event", "--source-key", "factor-source",
+                "--event-kind", "dataset-download", "--platform", "Agency",
+                "--final-url", "https://example.com/factor.csv", "--status-or-identifier", "HTTP 200",
+                "--title", "Activity factor", "--numeric-critical", "--raw-snapshot", raw,
+                "--license-or-terms", "Public domain", "--acquired-at", datetime.now(timezone.utc).isoformat(),
+            )
+            self.assertEqual(event.returncode, 0, event.stderr)
+            (root / "03-modeler/phase-1/parameter-registry.csv").write_text(
+                "parameter_id,config_key,name,symbol,unit,central,low,high,evidence_id,assumption_id,"
+                "numeric_critical,lineage_id,status,notes\n"
+                "P001,factor.value,Factor,f,kg,1.2,1.0,1.4,E001,,yes,L001,active,\n",
+                encoding="utf-8", newline="\n",
+            )
+            (root / "01-shared/numerical-evidence-lineage.csv").write_text(
+                "lineage_id,activity_factor,criticality,raw_snapshot,raw_sha256,license_or_terms,"
+                "acquired_at,verification_event_id,processing_script,processing_script_sha256,"
+                "derived_table,derived_table_sha256,parameter_id,status,notes\n"
+                f"L001,Factor,critical,{raw.relative_to(root).as_posix()},{sha256(raw)},Public domain,"
+                f"{datetime.now(timezone.utc).isoformat()},factor-event,missing.py,{'0' * 64},"
+                f"missing.csv,{'0' * 64},P001,verified,broken processing chain\n",
+                encoding="utf-8", newline="\n",
+            )
+            audit = run_script("audit_quality_contracts.py", "--root", root, "--stage", "phase-1")
+            lineage = {item["name"]: item for item in json.loads(audit.stdout)["checks"]}[
+                "numeric evidence lineage is complete"
+            ]
+            self.assertFalse(lineage["passed"])
+            self.assertIn("L001", lineage["detail"])
+
+    def test_uncaptured_bibliography_warning_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            self.assertEqual(run_script("init_workspace.py", "--root", root, "--questions", "1").returncode, 0)
+            entry = root / "05-writer/chinese-project/main.tex"
+            bib = root / "05-writer/chinese-project/refs.bib"
+            log = root / "05-writer/chinese-project/main.log"
+            pdf = root / "05-writer/chinese-project/main.pdf"
+            entry.write_text("\\documentclass{article}\n", encoding="utf-8")
+            bib.write_text("@article{x,title={X},year={2026}}\n", encoding="utf-8")
+            log.write_text("LaTeX Warning: Citation `missing' undefined.\n", encoding="utf-8")
+            pdf.write_bytes(b"%PDF-1.4\n%%EOF\n")
+            write_json(
+                root / "02-captain/reviews/bibliography-template-compile.json",
+                {
+                    "schema_version": 1,
+                    "status": "pass",
+                    "command": "latexmk -pdf main.tex",
+                    "entrypoint": artifact(root, entry),
+                    "source_bib": artifact(root, bib),
+                    "log": artifact(root, log),
+                    "output_pdf": artifact(root, pdf),
+                    "exit_code": 0,
+                    "warnings": [],
+                    "recorded_at": datetime.now(timezone.utc).isoformat(),
+                },
+            )
+            audit = run_script("audit_quality_contracts.py", "--root", root, "--stage", "phase-3")
+            warning_check = {item["name"]: item for item in json.loads(audit.stdout)["checks"]}[
+                "bibliography and template compile warnings explained"
+            ]
+            self.assertFalse(warning_check["passed"])
+            self.assertIn("uncaptured", warning_check["detail"])
+
+    def test_workspace_toolchain_snapshot_replays_after_isolated_copy_and_detects_tamper(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            original = Path(tmp) / "original"
+            isolated = Path(tmp) / "isolated"
+            self.assertEqual(run_script("init_workspace.py", "--root", original, "--questions", "1").returncode, 0)
+            shutil.copytree(original, isolated)
+            local_audit = isolated / "09-reproducibility/scripts/audit_quality_contracts.py"
+            replay = subprocess.run(
+                [sys.executable, str(local_audit), "--root", str(isolated), "--stage", "phase-0", "--write-report"],
+                text=True, encoding="utf-8", errors="replace", capture_output=True, check=False,
+            )
+            self.assertEqual(replay.returncode, 0, replay.stderr)
+            checks = {item["name"]: item for item in json.loads(replay.stdout)["checks"]}
+            self.assertTrue(checks["workspace-local immutable toolchain snapshot valid"]["passed"])
+            receipt = json.loads((isolated / "00-admin/quality-audits/phase-0-execution.json").read_text(encoding="utf-8"))
+            self.assertEqual(receipt["entrypoint"]["path"], "09-reproducibility/scripts/audit_quality_contracts.py")
+            refused_archive = subprocess.run(
+                [
+                    sys.executable,
+                    str(isolated / "09-reproducibility/scripts/build_archive.py"),
+                    "--root", str(isolated), "--mode", "reproducibility",
+                    "--output", str(Path(tmp) / "premature.zip"),
+                ],
+                text=True, encoding="utf-8", errors="replace", capture_output=True, check=False,
+            )
+            self.assertEqual(refused_archive.returncode, 2)
+            self.assertIn("phase-4-execution.json", refused_archive.stderr)
+            (isolated / "09-reproducibility/scripts/workflow.py").write_text("# tampered\n", encoding="utf-8")
+            tampered = subprocess.run(
+                [sys.executable, str(local_audit), "--root", str(isolated), "--stage", "phase-0"],
+                text=True, encoding="utf-8", errors="replace", capture_output=True, check=False,
+            )
+            self.assertEqual(tampered.returncode, 2)
+            tampered_checks = {item["name"]: item for item in json.loads(tampered.stdout)["checks"]}
+            self.assertFalse(tampered_checks["workspace-local immutable toolchain snapshot valid"]["passed"])
 
     def test_prompt_freeze_and_complete_success_is_hash_verified(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

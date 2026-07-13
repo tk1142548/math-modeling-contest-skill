@@ -40,6 +40,9 @@ def _common_inputs() -> list[dict[str, str]]:
         _item("literature-notes", "01-shared/literature/literature-notes.md"),
         _item("bibliography", "01-shared/literature/refs.bib"),
         _item("literature-coverage", "01-shared/literature/literature-coverage-matrix.csv"),
+        _item("literature-verification-events", "01-shared/literature/verification-events.jsonl"),
+        _item("official-ambiguities", "01-shared/official-ambiguity-register.csv"),
+        _item("numeric-evidence-lineage", "01-shared/numerical-evidence-lineage.csv"),
         _item("visual-storyboard", "01-shared/style/visual-storyboard.md"),
         _item("figure-manifest", "01-shared/style/figure-manifest.csv"),
     ]
@@ -52,6 +55,8 @@ def _phase1_inputs(question_count: int) -> list[dict[str, str]]:
         _item("validation-plan", "03-modeler/phase-1/validation-plan.md"),
         _item("model-depth-matrix", "03-modeler/phase-1/model-depth-matrix.csv"),
         _item("parameter-registry", "03-modeler/phase-1/parameter-registry.csv"),
+        _item("method-literature-coverage", "03-modeler/phase-1/model-method-literature-coverage.csv"),
+        _item("critical-input-coverage", "03-modeler/phase-1/model-input-coverage.csv"),
         _item("architecture-figure", "03-modeler/phase-1/global-architecture.pdf"),
         _item("architecture-figure-source", "03-modeler/phase-1/global-architecture-source.json"),
         _item("architecture-figure-qa", "03-modeler/phase-1/global-architecture-qa.json"),
@@ -121,7 +126,7 @@ def build_section_contract(section: str, question_count: int, letter_questions: 
         },
         "required_content_sets": {
             "figures": ["visual-storyboard", "figure-manifest", "figure-acceptance"],
-            "citations": ["literature-notes", "bibliography", "literature-coverage", "citation-acceptance"],
+            "citations": ["literature-notes", "bibliography", "literature-coverage", "literature-verification-events", "citation-acceptance"],
             "review": ["captain-input-acceptance", "independent-input-review"],
         },
     }

@@ -11,7 +11,8 @@ The skill is designed for MCM/ICM, CUMCM, IMMC, and similar contests. It borrows
 
 - official rules, inputs, templates, and hashes are registered before modeling;
 - literature, data, assumptions, terminology, and numerical claims remain traceable;
-- formal search plans, query logs, source notes, coverage matrices, and citation audits prevent token bibliographies;
+- formal search plans, unique selected-source counts, append-only verification events, raw numeric snapshots, source notes, coverage matrices, and citation audits prevent token bibliographies and bulk fake logs;
+- official ambiguities, direct method sources, critical model inputs, and raw-source-to-parameter numeric lineage are machine-gated before model acceptance;
 - a registered 20--25 page target and per-question depth contracts prevent underdeveloped papers;
 - real agent identities, hashed handoffs, author/reviewer separation, and repeated verification rounds prove collaboration;
 - prompt provenance starts pending and requires hash-bound independent review followed by distinct captain approval;
@@ -24,6 +25,7 @@ The skill is designed for MCM/ICM, CUMCM, IMMC, and similar contests. It borrows
 - visual storyboards require diverse figure types, paper-matching typography, colorblind-safe palettes, non-overlapping legends, and final-width QA;
 - English translation separates writer, source reviewer, and translator identities, freezes the complete control-input set, and rejects ordered value, significant-digit, path, glossary, LaTeX-structure, or residual-Chinese drift;
 - final PDFs are compiled cleanly, rendered, inspected page by page, and packaged with SHA-256 manifests.
+- every initialized workspace snapshots the actual gate scripts under `09-reproducibility/`, records their hashes, and supports isolated review replay without the installed skill.
 
 The workflow supports `interactive` checkpoints and `continuous` end-to-end execution. New workspaces default to `multi-agent-required`. Use `role-simulated` only when the runtime genuinely cannot create subagents and register that limitation before Phase 1.
 
@@ -82,15 +84,15 @@ minimum is zero; the global figure target is unchanged.
 Then place official files under `01-shared/`, register the contest profile, and run the first gate:
 
 ```powershell
-python scripts/workflow.py check --root <contest-workspace> --gate phase-0
-python scripts/workflow.py advance --root <contest-workspace> --gate phase-0
+python <contest-workspace>/09-reproducibility/scripts/workflow.py check --root <contest-workspace> --gate phase-0
+python <contest-workspace>/09-reproducibility/scripts/workflow.py advance --root <contest-workspace> --gate phase-0
 ```
 
 Final audit and reproducibility packaging:
 
 ```powershell
-python scripts/audit_workspace.py --root <contest-workspace> --write-report
-python scripts/build_archive.py `
+python <contest-workspace>/09-reproducibility/scripts/audit_workspace.py --root <contest-workspace> --write-report
+python <contest-workspace>/09-reproducibility/scripts/build_archive.py `
   --root <contest-workspace> `
   --mode reproducibility `
   --output <reproducibility.zip>
@@ -123,6 +125,7 @@ Use $math-modeling-contest interactively for this CUMCM problem. Stop after Phas
 | `scripts/translation_contract.py` | Ordered source-token, path, glossary, environment, formula, and residual-language checks |
 | `scripts/verify_translation_fidelity.py` | Strict required-section translation verification with current-input digests |
 | `scripts/record_collaboration_event.py` | Hash-verified agent runs, handoffs, review rounds, and append-only run corrections |
+| `scripts/record_literature_event.py` | Hash-bound source verification, numeric raw snapshots, and append-only supersession records |
 | `scripts/inspect_pdf.py` | Counted pages, figures, tables, citations, and embedded-font metrics |
 | `scripts/audit_workspace.py` | Final source, manifest, translation, and build audit |
 | `scripts/build_archive.py` | Deterministic verified submission and reproducibility ZIPs |
@@ -146,7 +149,7 @@ This project provides a workflow, not an award guarantee. Teams remain responsib
 The scripts use the Python standard library. Run the test suite with:
 
 ```powershell
-python -m py_compile scripts/init_workspace.py scripts/workflow.py scripts/workflow_evidence.py scripts/audit_quality_contracts.py scripts/writer_request_contract.py scripts/record_prompt_run.py scripts/translation_contract.py scripts/record_translation_run.py scripts/verify_translation_fidelity.py scripts/record_collaboration_event.py scripts/inspect_pdf.py scripts/audit_workspace.py scripts/build_archive.py assets/plotting/contest_plot_style.py
+python -m py_compile scripts/init_workspace.py scripts/workflow.py scripts/workflow_evidence.py scripts/audit_quality_contracts.py scripts/writer_request_contract.py scripts/record_prompt_run.py scripts/translation_contract.py scripts/record_translation_run.py scripts/verify_translation_fidelity.py scripts/record_collaboration_event.py scripts/record_literature_event.py scripts/inspect_pdf.py scripts/audit_workspace.py scripts/build_archive.py assets/plotting/contest_plot_style.py
 python -m unittest discover -s tests -v
 ```
 

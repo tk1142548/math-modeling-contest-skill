@@ -13,8 +13,10 @@ freezing the global architecture and keep it active when new parameters or metho
 3. Search authoritative and primary sources first. Record every useful search in
    `literature-query-log.csv`, including database or site, query, date, result URL, source
    tier, source type, selection status, and reason.
-4. Open the primary page or document. Verify title, authors, year, venue, identifier, and the
-   exact claim supported. Search snippets are discovery aids, not evidence.
+4. Open the primary page or document. Verify title, authors, year, venue, identifier, final
+   resolved URL, access status, and the exact claim supported. Search snippets are discovery
+   aids, not evidence. Record the verification with `record_literature_event.py`; do not type
+   an event ID into the query log until the append-only event exists.
 5. Write a structured note, create verified BibTeX, and register supported claims in the
    evidence ledger.
 6. Map each selected source to a problem module, model component, parameter, validation
@@ -23,7 +25,49 @@ freezing the global architecture and keep it active when new parameters or metho
    modules, weak numerical parameters, duplicate identifiers, and uncited selected sources.
 
 Every selected query-log source must have one unique `source_key` that resolves to the shared
-`refs.bib`. Phase 1 fails when the selected-source count and BibTeX count disagree.
+`refs.bib` and one current verification event. Duplicate selected rows do not increase the
+source count. Phase 1 fails when any selected event is missing, malformed, superseded, bound to
+another key, or when selected-source and BibTeX identities disagree.
+
+## Verification events and corrections
+
+Record an ordinary verified source:
+
+```powershell
+python scripts/record_literature_event.py verify --root <workspace> --event-id <event-id> --source-key <source-key> --event-kind official-page --platform <platform> --final-url <https-url> --status-or-identifier <status-or-id> --title <verified-title>
+```
+
+For a numeric-critical source, also pass `--numeric-critical`, `--raw-snapshot`,
+`--license-or-terms`, and timezone-aware `--acquired-at`. The script records the snapshot path
+and SHA-256. Verification events are append-only. When an event is wrong or stale, create the
+replacement first, then append a correction:
+
+```powershell
+python scripts/record_literature_event.py correct --root <workspace> --correction-id <id> --superseded-event-id <old> --replacement-event-id <new> --reason <reason>
+```
+
+The replacement must verify the same `source_key`. Never edit or delete the prior event.
+
+## Official ambiguity register
+
+Record conflicting official statements in `01-shared/official-ambiguity-register.csv`.
+High-impact rows pass only with `status=resolved`, `resolution_mode=evidence-based` plus bound
+evidence, or `resolution_mode=multi-scenario` plus registered scenario IDs. If the official
+inputs have no material contradiction, add a `reviewed-no-conflict` attestation with reviewer,
+time, and scope notes. An empty register does not pass Phase 1.
+
+## Method, input, and numeric-lineage coverage
+
+- List every depth-contract `core_methods[].method_id` in
+  `03-modeler/phase-1/model-method-literature-coverage.csv`. Each row requires direct support
+  from a selected source and its active verification event.
+- List every depth-contract `critical_inputs[]` item. Each question must identify state,
+  constraint, and objective inputs. Map each item in `model-input-coverage.csv` to exactly one
+  valid parameter or explicit assumption.
+- Mark externally sourced critical parameters with `numeric_critical=yes`. Bind each through
+  `numerical-evidence-lineage.csv`: raw snapshot and hash, license and acquisition time,
+  verification event, processing script and hash, derived table and hash, and final parameter ID.
+  Missing any link blocks model acceptance.
 
 ## Default contest-depth target
 
@@ -53,3 +97,5 @@ mechanism or parameter.
 - author, year, title, venue, DOI or report identifier match authoritative metadata
 - citation placement makes the supported claim unambiguous
 - references cover the domain and the mathematical methods, not only the problem statement
+- the final bibliography/template compile receipt captures every warning from the actual log;
+  every retained warning has an independent explanation and named acceptance

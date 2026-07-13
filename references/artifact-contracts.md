@@ -13,6 +13,8 @@ Required:
 - `05-writer/prompts/prompt-adaptation-manifest.json`: one hash-bound state record initialized pending, independently reviewed, then approved by a distinct captain
 - canonical per-section request schemas and Markdown requests registered during initialization
 - `01-shared/problem/`: official statement and attachments
+- `01-shared/official-ambiguity-register.csv`: every official conflict or a reviewed-no-conflict attestation
+- `09-reproducibility/toolchain-manifest.json` and the complete workspace-local script snapshot
 - `02-captain/reviews/phase0-template-compile.md`: engine, command, exit code, warnings, PDF path, and template provenance
 
 Acceptance:
@@ -20,6 +22,7 @@ Acceptance:
 - official inputs are locally preserved and hashed
 - template compiles without a fatal error
 - language, question count, page rule, AI-use rule, and deliverables are known
+- the immutable workspace-local toolchain snapshot validates without consulting the installed skill
 
 ## Phase 1
 
@@ -31,6 +34,9 @@ Required:
 - `03-modeler/phase-1/validation-plan.md`
 - `01-shared/literature/literature-notes.md` and `refs.bib`
 - `01-shared/literature/literature-search-plan.md`, `literature-query-log.csv`, and `literature-coverage-matrix.csv`
+- append-only `verification-events.jsonl` and `verification-corrections.jsonl`
+- `03-modeler/phase-1/model-method-literature-coverage.csv`, `model-input-coverage.csv`, and `parameter-registry.csv`
+- `01-shared/numerical-evidence-lineage.csv`
 - `01-shared/evidence-ledger.csv`
 - `01-shared/data-manifest.csv`
 - `01-shared/terminology-ledger.csv`
@@ -42,12 +48,17 @@ Required:
 - valid pre-invocation writer packages and completion receipts for `problem-analysis` and `assumptions-architecture`
 - complete section-specific writer inputs and figure, citation, input-verification, and review acceptance records
 - registered-template page-count evidence within each section budget
+- `00-admin/quality-audits/phase-1-execution.json`, binding the workspace-local audit entrypoint, toolchain manifest, project state, command, time, and exit code
 
 Acceptance:
 
 - every question has an output contract and a dependency map
 - every external fact, parameter, and planned dataset has a provenance status
 - every literature module has a verified selected source and the registered source-count minimum is met
+- every selected source binds a current verification event; numeric-critical sources bind immutable raw snapshots
+- every core method has direct literature support and every critical model input binds a valid parameter or explicit assumption
+- every critical activity factor has complete raw-source-to-parameter lineage
+- no high-impact official ambiguity remains unresolved
 - selected models have a feasible validation path
 - the registered distinct-agent and role requirements have valid evidence
 - foundation score is at least 8.5/10 with no hard-fail item
@@ -90,6 +101,7 @@ Required:
 - full-paper rubric report
 - valid pre-invocation writer packages and completion receipts for robustness and evaluation, conclusion, and abstract
 - at least three independent full-paper review rounds ending in a pass with no open blocker or major defect
+- hash-bound final bibliography/template compile receipt with every warning captured and explained
 
 Acceptance:
 
@@ -107,6 +119,7 @@ Required:
 - `02-captain/reviews/final-pdf-audit.md`
 - `00-admin/workspace-audit.json` and `.md`
 - `00-admin/final-paper-metrics.json` and `00-admin/quality-audits/phase-4.json`
+- `00-admin/quality-audits/phase-4-execution.json` and the exact `09-reproducibility` toolchain it binds
 - for English submissions, a complete translation receipt set and current passing `06-translator/translation-fidelity-report.json`
 - official submission package when required
 - reproducibility archive when requested

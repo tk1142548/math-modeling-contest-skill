@@ -92,6 +92,40 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def snapshot_toolchain(skill_root: Path, root: Path, *, overwrite: bool = False) -> None:
+    destination = root / "09-reproducibility" / "scripts"
+    manifest_path = root / "09-reproducibility" / "toolchain-manifest.json"
+    if manifest_path.exists() and not overwrite:
+        return
+    destination.mkdir(parents=True, exist_ok=True)
+    entries = []
+    for source in sorted((skill_root / "scripts").glob("*.py")):
+        target = destination / source.name
+        shutil.copy2(source, target)
+        entries.append(
+            {
+                "name": source.name,
+                "source_repo_path": f"scripts/{source.name}",
+                "snapshot": {
+                    "path": target.relative_to(root).as_posix(),
+                    "sha256": sha256(target),
+                },
+            }
+        )
+    payload = {
+        "schema_version": 1,
+        "manifest_id": "workspace-toolchain-snapshot-v1",
+        "created_at": now_utc(),
+        "immutability_rule": (
+            "These workspace-local scripts are the only valid gate entrypoints for frozen review; "
+            "replace the complete snapshot and manifest together when the toolchain changes."
+        ),
+        "entries": entries,
+    }
+    payload["manifest_hash"] = canonical_hash(payload)
+    write_json(manifest_path, payload, overwrite=True)
+
+
 def prompt_privacy_scan(text: str) -> dict:
     email_addresses = re.findall(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", text)
     absolute_local_paths = [
@@ -235,6 +269,7 @@ def main() -> int:
         root / "07-reviewer" / "responses",
         root / "07-reviewer" / "verifications",
         root / "07-reviewer" / "snapshots",
+        root / "09-reproducibility" / "scripts",
         root / "99-logs",
     ]
     if args.english:
@@ -262,8 +297,10 @@ def main() -> int:
                 "system_boundary": "",
                 "time_resolution": "",
                 "mechanism_layers": [],
+                "core_methods": [],
                 "core_equations_or_operators": [],
                 "state_or_decision_variables": [],
+                "critical_inputs": [],
                 "binding_constraints": "",
                 "baseline_or_bound": "",
                 "validation_tests": [],
@@ -308,11 +345,18 @@ def main() -> int:
         ),
         "01-shared/literature/literature-query-log.csv": (
             "query_id,module_id,database_or_site,query,searched_at,result_url,source_key,"
-            "source_tier,source_type,selection_status,reason,verified_at,notes\n"
+            "source_tier,source_type,selection_status,reason,verification_event_id,"
+            "numeric_critical,verified_at,notes\n"
         ),
         "01-shared/literature/literature-coverage-matrix.csv": (
             "module_id,module,required_claim_or_parameter,source_key,source_tier,source_type,"
             "question,usage,verified,status,notes\n"
+        ),
+        "01-shared/literature/verification-events.jsonl": "",
+        "01-shared/literature/verification-corrections.jsonl": "",
+        "01-shared/official-ambiguity-register.csv": (
+            "ambiguity_id,official_statement_a,official_statement_b,impact,affected_questions,"
+            "status,resolution_mode,evidence_or_scenario_ids,resolved_by,resolved_at,notes\n"
         ),
         "00-admin/progress-checkpoints.md": (
             "# Progress Checkpoints\n\n"
@@ -348,6 +392,11 @@ def main() -> int:
             "- Line, marker, and uncertainty rules: color plus redundant line/marker encoding\n"
             "- Export formats: vector PDF and 320 DPI PNG\n"
             "- Figure naming convention: fig_<question>_<claim>\n"
+        ),
+        "01-shared/numerical-evidence-lineage.csv": (
+            "lineage_id,activity_factor,criticality,raw_snapshot,raw_sha256,license_or_terms,"
+            "acquired_at,verification_event_id,processing_script,processing_script_sha256,"
+            "derived_table,derived_table_sha256,parameter_id,status,notes\n"
         ),
         "01-shared/style/figure-manifest.csv": (
             "figure_id,question,figure_type,paper_section,core_conclusion,source_data,"
@@ -387,6 +436,19 @@ def main() -> int:
             "baseline_or_bound,validation_tests,uncertainty_sources,cross_question_link,"
             "decision_insight,status\n"
         ),
+        "03-modeler/phase-1/parameter-registry.csv": (
+            "parameter_id,config_key,name,symbol,unit,central,low,high,evidence_id,assumption_id,"
+            "numeric_critical,lineage_id,status,notes\n"
+        ),
+        "03-modeler/phase-1/model-method-literature-coverage.csv": (
+            "method_id,question,method_name,core_method,source_key,direct_support,"
+            "verification_event_id,status,notes\n"
+        ),
+        "03-modeler/phase-1/model-input-coverage.csv": (
+            "question,input_id,input_kind,input_description,coverage_kind,parameter_id,"
+            "assumption_id,status,notes\n"
+        ),
+        "02-captain/reviews/bibliography-template-compile.json": "{}\n",
         "02-captain/collaboration/agent-runs.jsonl": "",
         "02-captain/collaboration/handoffs.jsonl": "",
         "02-captain/collaboration/evidence-corrections.jsonl": "",
@@ -434,6 +496,9 @@ def main() -> int:
             "minimum_distinct_citation_keys": max(12, args.min_primary_literature),
             "minimum_query_log_rows": args.min_literature,
             "minimum_coverage_modules": max(args.questions + 3, 8),
+            "minimum_critical_numeric_lineages": 1,
+            "require_append_only_verification_events": True,
+            "require_raw_snapshots_for_numeric_critical_sources": True,
         },
         "collaboration": {
             "mode": args.collaboration_mode,
@@ -588,6 +653,21 @@ def main() -> int:
         root / "01-shared" / "style" / "contest_plot_style.py",
         overwrite=overwrite,
     )
+    copy_reference(
+        refs / "bibliography-compile-receipt-schema.json",
+        root / "02-captain" / "reviews" / "bibliography-template-compile.schema.json",
+        overwrite=overwrite,
+    )
+    copy_reference(
+        refs / "literature-verification-event-schema.json",
+        root / "01-shared" / "literature" / "verification-event.schema.json",
+        overwrite=overwrite,
+    )
+    copy_reference(
+        refs / "literature-verification-correction-schema.json",
+        root / "01-shared" / "literature" / "verification-correction.schema.json",
+        overwrite=overwrite,
+    )
     copy_tree_contents(
         assets / "chinese-project",
         root / "05-writer" / "chinese-project",
@@ -619,6 +699,8 @@ def main() -> int:
             root / "06-translator" / "requests" / "translation-receipt-schema.json",
             overwrite=overwrite,
         )
+
+    snapshot_toolchain(skill_root, root, overwrite=overwrite)
 
     print(f"Initialized workspace at: {root}")
     print(f"Prepared {args.questions} question folders.")

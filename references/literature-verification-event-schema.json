@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Contest literature verification event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_id",
+    "event_kind",
+    "recorded_at",
+    "source_key",
+    "platform",
+    "final_url",
+    "status_or_identifier",
+    "title",
+    "numeric_critical",
+    "raw_snapshot",
+    "license_or_terms",
+    "acquired_at",
+    "notes",
+    "event_hash"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "event_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$"},
+    "event_kind": {
+      "enum": [
+        "official-page",
+        "official-document",
+        "publisher-page",
+        "doi-metadata",
+        "bibliographic-database",
+        "dataset-download",
+        "raw-snapshot"
+      ]
+    },
+    "recorded_at": {"type": "string", "format": "date-time"},
+    "source_key": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$"},
+    "platform": {"type": "string", "minLength": 1},
+    "final_url": {"type": "string", "pattern": "^https://"},
+    "status_or_identifier": {"type": "string", "minLength": 1},
+    "title": {"type": "string", "minLength": 1},
+    "numeric_critical": {"type": "boolean"},
+    "raw_snapshot": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "required": ["path", "sha256"],
+          "properties": {
+            "path": {"type": "string", "minLength": 1},
+            "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        }
+      ]
+    },
+    "license_or_terms": {"type": "string"},
+    "acquired_at": {"type": "string"},
+    "notes": {"type": "string"},
+    "event_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}

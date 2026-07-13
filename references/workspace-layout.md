@@ -15,7 +15,10 @@ contest-workspace/
 │   ├── data/{raw,processed,external}/
 │   ├── literature/{literature-notes.md,refs.bib}/
 │   ├── literature/{literature-search-plan.md,literature-query-log.csv,literature-coverage-matrix.csv}/
+│   ├── literature/{verification-events.jsonl,verification-corrections.jsonl}/
 │   ├── style/{figure-style.md,figure-manifest.csv}/
+│   ├── official-ambiguity-register.csv
+│   ├── numerical-evidence-lineage.csv
 │   ├── evidence-ledger.csv
 │   ├── data-manifest.csv
 │   ├── terminology-ledger.csv
@@ -30,7 +33,10 @@ contest-workspace/
 │   │   ├── background-analysis.md
 │   │   ├── idea-draft.md
 │   │   ├── model-scorecard.md
-│   │   └── validation-plan.md
+│   │   ├── validation-plan.md
+│   │   ├── parameter-registry.csv
+│   │   ├── model-method-literature-coverage.csv
+│   │   └── model-input-coverage.csv
 │   └── questions/q*/
 ├── 04-coder/questions/q*/
 │   ├── src/
@@ -59,6 +65,9 @@ contest-workspace/
 │   ├── verifications/
 │   ├── snapshots/
 │   └── review-rounds.jsonl
+├── 09-reproducibility/
+│   ├── toolchain-manifest.json
+│   └── scripts/*.py
 └── 99-logs/
     ├── master-iteration-log.md
     └── stop-checkpoints.md
@@ -76,3 +85,4 @@ Rules:
 8. Treat `00-admin/project-state.json` as machine state and `99-logs/master-iteration-log.md` as human review history.
 9. Keep internal model scorecards and rejected alternatives out of the final paper and public release artifacts.
 10. Keep agent runs, handoffs, prompt receipts, reviews, responses, and verifications in the reproducibility archive but out of the submission package.
+11. Run frozen gates from `09-reproducibility/scripts/`; every review package includes this directory, its manifest, project state, and stage execution receipts.
