@@ -9,6 +9,8 @@ from pathlib import Path
 import re
 import sys
 
+from audit_quality_contracts import stage_checks as quality_stage_checks
+
 
 PLACEHOLDERS = {
     "placeholder team number": re.compile(r"\b0{7}\b"),
@@ -152,6 +154,17 @@ def audit(root: Path) -> dict:
     if not any(path.stat().st_size >= 10000 for path in pdf_files):
         findings.append(finding("error", "final-pdf-missing", "No non-trivial final PDF found", project.relative_to(root)))
 
+    if state:
+        for item in quality_stage_checks(root, state, "phase-4"):
+            if not item["passed"]:
+                findings.append(
+                    finding(
+                        "error",
+                        "quality-contract",
+                        f"{item['name']}: {item.get('detail', '')}".rstrip(),
+                    )
+                )
+
     errors = sum(item["severity"] == "error" for item in findings)
     warnings = sum(item["severity"] == "warning" for item in findings)
     return {
@@ -205,7 +218,7 @@ def main() -> int:
             write_reports(root, report)
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0 if report["passed"] else 2
-    except (OSError, csv.Error, UnicodeError) as error:
+    except (OSError, csv.Error, UnicodeError, ValueError, KeyError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 3
 

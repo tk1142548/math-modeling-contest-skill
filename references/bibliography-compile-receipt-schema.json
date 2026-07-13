@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Final bibliography and template compile receipt",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "status",
+    "command",
+    "entrypoint",
+    "source_bib",
+    "log",
+    "output_pdf",
+    "exit_code",
+    "warnings",
+    "recorded_at"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "status": {"const": "pass"},
+    "command": {"type": "string", "minLength": 1},
+    "entrypoint": {"$ref": "#/$defs/artifact"},
+    "source_bib": {"$ref": "#/$defs/artifact"},
+    "log": {"$ref": "#/$defs/artifact"},
+    "output_pdf": {"$ref": "#/$defs/artifact"},
+    "exit_code": {"const": 0},
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["warning_id", "text", "explained", "explanation", "accepted_by_agent_id"],
+        "properties": {
+          "warning_id": {"type": "string", "minLength": 1},
+          "text": {"type": "string", "minLength": 1},
+          "explained": {"const": true},
+          "explanation": {"type": "string", "minLength": 1},
+          "accepted_by_agent_id": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "recorded_at": {"type": "string", "format": "date-time"}
+  },
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": {"type": "string", "minLength": 1},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    }
+  }
+}

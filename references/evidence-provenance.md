@@ -64,3 +64,28 @@ Before using a citation:
 
 Do not cite search-result snippets as evidence.
 
+Record every selected source in the append-only `verification-events.jsonl`. A selected
+query-log row must bind one active verification event with the same `source_key`. Correct a
+bad event by appending a verified replacement and a same-source supersession record; never
+edit the historical event in place.
+
+For a numeric-critical source, preserve the raw snapshot, SHA-256, license or access terms,
+and acquisition time. Then register the full numerical chain in
+`01-shared/numerical-evidence-lineage.csv`:
+
+```text
+raw snapshot -> processing script -> derived table -> parameter_id
+```
+
+Every critical model method must have direct support from a selected, actively verified
+source. Every critical state, constraint, and objective input must bind a valid parameter or
+an explicit registered assumption.
+
+## Official Ambiguity Register
+
+Compare all official statements, attachments, data dictionaries, and template instructions.
+Register every conflict in `01-shared/official-ambiguity-register.csv`. An unresolved
+high-impact conflict blocks model acceptance. Resolve it with evidence or preserve the
+competing interpretations as explicit scenarios. If the comparison finds no conflict, record
+a reviewed-no-conflict attestation instead of leaving the register empty.
+

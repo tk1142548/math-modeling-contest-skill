@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Registered-template page-count and typography evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "status", "run_id", "section", "source", "template",
+    "compiled_source", "class_file", "document_class", "minimum_observed_font_pt",
+    "font_settings_audit", "rendered_pdf", "rendered_pages", "section_span", "maximum_pages",
+    "render_command", "exit_code", "verified_by_agent_id", "verified_by_role",
+    "rendered_at", "record_hash"
+  ],
+  "properties": {
+    "schema_version": {"const": 2},
+    "status": {"const": "pass"},
+    "run_id": {"type": "string", "minLength": 1},
+    "section": {"type": "string", "minLength": 1},
+    "source": {"$ref": "#/$defs/artifact"},
+    "template": {"$ref": "#/$defs/artifact"},
+    "compiled_source": {"$ref": "#/$defs/artifact"},
+    "class_file": {"$ref": "#/$defs/artifact"},
+    "document_class": {"$ref": "#/$defs/documentClass"},
+    "minimum_observed_font_pt": {"$ref": "#/$defs/fontSizes"},
+    "font_settings_audit": {"$ref": "#/$defs/artifact"},
+    "rendered_pdf": {"$ref": "#/$defs/artifact"},
+    "rendered_pages": {"type": "integer", "minimum": 1},
+    "section_span": {"$ref": "#/$defs/sectionSpan"},
+    "maximum_pages": {"type": "number", "exclusiveMinimum": 0},
+    "render_command": {"type": "string", "minLength": 1},
+    "exit_code": {"const": 0},
+    "verified_by_agent_id": {"type": "string", "minLength": 1},
+    "verified_by_role": {"enum": ["reviewer", "captain"]},
+    "rendered_at": {"type": "string", "format": "date-time"},
+    "record_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  },
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": {"type": "string", "minLength": 1},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "documentClass": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "options"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "options": {"type": "array", "items": {"type": "string", "minLength": 1}}
+      }
+    },
+    "fontSizes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["body", "table", "caption"],
+      "properties": {
+        "body": {"type": "number", "exclusiveMinimum": 0},
+        "table": {"type": "number", "exclusiveMinimum": 0},
+        "caption": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
+    "sectionSpan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "coordinate_system", "start_marker", "end_marker", "start", "end",
+        "effective_pages", "measurement_receipt"
+      ],
+      "properties": {
+        "coordinate_system": {"const": "page-top-normalized-0-to-1"},
+        "start_marker": {"type": "string", "minLength": 1, "pattern": "^\\S+$"},
+        "end_marker": {"type": "string", "minLength": 1, "pattern": "^\\S+$"},
+        "start": {"$ref": "#/$defs/boundary"},
+        "end": {"$ref": "#/$defs/boundary"},
+        "effective_pages": {"type": "number", "exclusiveMinimum": 0},
+        "measurement_receipt": {"$ref": "#/$defs/artifact"}
+      }
+    },
+    "boundary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["page", "y_from_top_normalized"],
+      "properties": {
+        "page": {"type": "integer", "minimum": 1},
+        "y_from_top_normalized": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    }
+  }
+}

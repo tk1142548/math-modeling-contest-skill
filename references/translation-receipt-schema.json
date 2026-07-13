@@ -1,0 +1,13 @@
+{
+  "schema_version": 2,
+  "section": "stable-section-id",
+  "translator_agent_id": "registered-translator-agent",
+  "reviewer_agent_id": "registered-independent-reviewer-agent",
+  "writer_agent_id": "registered-independent-writer-agent",
+  "request": {"path": "06-translator/requests/stable-section-id.request.json", "sha256": "64 lowercase hex characters", "request_hash": "canonical request hash"},
+  "invocation": {"path": "06-translator/requests/stable-section-id.invocation.json", "sha256": "64 lowercase hex characters", "invocation_id": "runtime invocation id"},
+  "source": {"path": "05-writer/section-drafts/stable-section-id/run-id.tex", "sha256": "64 lowercase hex characters"},
+  "output": {"path": "06-translator/section-drafts/stable-section-id.tex", "sha256": "64 lowercase hex characters"},
+  "completed_at": "ISO-8601 timestamp with timezone",
+  "status": "complete"
+}

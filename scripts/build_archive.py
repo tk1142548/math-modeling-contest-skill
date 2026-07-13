@@ -10,12 +10,22 @@ import zipfile
 
 EXCLUDED_DIRS = {".git", "__pycache__", "tmp", "build", "buildcheck", "out"}
 EXCLUDED_SUFFIXES = {
-    ".aux", ".bbl", ".blg", ".fdb_latexmk", ".fls", ".log", ".out", ".synctex.gz", ".toc", ".xdv", ".pyc"
+    ".aux", ".bbl", ".blg", ".fdb_latexmk", ".fls", ".out", ".synctex.gz", ".toc", ".xdv", ".pyc"
+}
+REQUIRED_REPLAY_SCRIPTS = {
+    "audit_quality_contracts.py", "workflow.py", "record_prompt_run.py", "record_translation_run.py"
 }
 
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def canonical_hash(payload: dict, omit: tuple[str, ...] = ()) -> str:
+    body = {key: value for key, value in payload.items() if key not in omit}
+    return hashlib.sha256(
+        json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
 
 
 def excluded(path: Path) -> bool:
@@ -41,6 +51,7 @@ def final_paper(root: Path, explicit: str | None) -> Path:
 
 
 def reproducibility_files(root: Path, output: Path) -> list[tuple[Path, PurePosixPath]]:
+    validate_replay_bundle(root)
     items = []
     for path in sorted(root.rglob("*")):
         if not path.is_file() or path.resolve() == output.resolve():
@@ -50,6 +61,39 @@ def reproducibility_files(root: Path, output: Path) -> list[tuple[Path, PurePosi
             continue
         items.append((path, PurePosixPath(rel.as_posix())))
     return items
+
+
+def validate_replay_bundle(root: Path) -> None:
+    manifest_path = root / "09-reproducibility" / "toolchain-manifest.json"
+    state_path = root / "00-admin" / "project-state.json"
+    receipt_path = root / "00-admin" / "quality-audits" / "phase-4-execution.json"
+    for path in (manifest_path, state_path, receipt_path):
+        if not path.is_file():
+            raise FileNotFoundError(f"Reproducibility archive requires isolated-replay evidence: {path}")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("manifest_hash") != canonical_hash(manifest, ("manifest_hash",)):
+        raise RuntimeError("Toolchain manifest self-hash mismatch")
+    entries = manifest.get("entries", [])
+    by_name = {str(item.get("name", "")): item for item in entries if isinstance(item, dict)}
+    missing = REQUIRED_REPLAY_SCRIPTS - set(by_name)
+    if missing:
+        raise RuntimeError(f"Toolchain manifest misses required replay scripts: {sorted(missing)}")
+    for name, item in by_name.items():
+        snapshot = item.get("snapshot", {})
+        path = root / str(snapshot.get("path", ""))
+        if not path.is_file() or sha256_bytes(path.read_bytes()) != snapshot.get("sha256"):
+            raise RuntimeError(f"Toolchain snapshot hash mismatch: {name}")
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    audit_snapshot = by_name["audit_quality_contracts.py"]["snapshot"]
+    if not (
+        receipt.get("stage") == "phase-4"
+        and receipt.get("exit_code") == 0
+        and receipt.get("entrypoint") == audit_snapshot
+        and receipt.get("toolchain_manifest_sha256") == sha256_bytes(manifest_path.read_bytes())
+        and receipt.get("project_state_sha256") == sha256_bytes(state_path.read_bytes())
+        and receipt.get("receipt_hash") == canonical_hash(receipt, ("receipt_hash",))
+    ):
+        raise RuntimeError("Phase-4 execution receipt is not bound to the current replay toolchain and project state")
 
 
 def write_archive(output: Path, items: list[tuple[Path, PurePosixPath]]) -> None:

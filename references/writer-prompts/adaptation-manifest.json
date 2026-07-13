@@ -1,0 +1,32 @@
+{
+  "schema_version": 2,
+  "original": {
+    "path": "references/writer-prompts/original-ai-writing-prompts.txt",
+    "sha256": "c62a88bc8ecb19ab2818ebe5924802b5615e24e5919f5862f95c595867ecb299",
+    "status": "immutable-original"
+  },
+  "canonical": {
+    "source_path": "references/ai-writing-prompts.txt",
+    "workspace_path": "05-writer/prompts/ai-writing-prompts.txt",
+    "sha256": "4e5c24297fae1b545319f884920dcd55242b1411d99deb5b32040c4450c8633e",
+    "status": "approved-canonical-adaptation"
+  },
+  "difference": {
+    "path": "references/writer-prompts/original-to-canonical.diff",
+    "sha256": "3a73316d8995197d2f60451f252fef24335ea2eee0a83fffc8d95dba3e381b66"
+  },
+  "machine_enforcement_note": {
+    "path": "references/writer-prompts/canonical-adaptation.txt",
+    "sha256": "7331a72a8f541bf8557075d941fd5e8e5c973af9b6a7862aa1be80b846681087",
+    "status": "approved-operational-clarification"
+  },
+  "approval_status": "approved",
+  "approved_by_role": "captain",
+  "approved_at": "2026-07-13T09:07:49+00:00",
+  "privacy_scan": {
+    "identity_markers": 0,
+    "email_addresses": 0,
+    "absolute_local_paths": 0,
+    "status": "passed"
+  }
+}

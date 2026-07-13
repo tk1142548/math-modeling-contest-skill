@@ -17,6 +17,8 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile scripts
-        run: python -m py_compile scripts/init_workspace.py scripts/workflow.py scripts/audit_workspace.py scripts/build_archive.py
+        run: python -m py_compile scripts/init_workspace.py scripts/migrate_workspace.py scripts/measure_section_span.py scripts/workflow.py scripts/workflow_evidence.py scripts/audit_quality_contracts.py scripts/writer_request_contract.py scripts/record_prompt_run.py scripts/translation_contract.py scripts/record_translation_run.py scripts/verify_translation_fidelity.py scripts/record_collaboration_event.py scripts/record_literature_event.py scripts/inspect_pdf.py scripts/audit_workspace.py scripts/build_archive.py assets/plotting/contest_plot_style.py
       - name: Run tests
         run: python -m unittest discover -s tests -v
+      - name: Verify Git archive migration contract
+        run: python -m unittest tests.test_skill.SkillTests.test_git_archive_preserves_verified_legacy_fixture_and_migration -v

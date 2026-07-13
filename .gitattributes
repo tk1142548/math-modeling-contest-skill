@@ -1,0 +1,7 @@
+# Prompt provenance files are immutable byte-level evidence. Never rewrite
+# their line endings during checkout, archive creation, or installation.
+references/ai-writing-prompts.txt -text -diff
+references/writer-prompts/original-ai-writing-prompts.txt -text -diff
+references/writer-prompts/original-to-canonical.diff -text -diff
+references/writer-prompts/canonical-adaptation.txt -text -diff
+tests/fixtures/legacy-canonical-adaptation-v2.txt -text -diff
