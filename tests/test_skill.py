@@ -245,6 +245,32 @@ class SkillTests(unittest.TestCase):
         ):
             self.assertTrue((REPO / relative).is_file(), relative)
 
+    def test_prompt_provenance_files_disable_checkout_rewriting(self) -> None:
+        attributes = (REPO / ".gitattributes").read_text(encoding="utf-8").splitlines()
+        protected = {
+            "references/ai-writing-prompts.txt",
+            "references/writer-prompts/original-ai-writing-prompts.txt",
+            "references/writer-prompts/original-to-canonical.diff",
+            "references/writer-prompts/canonical-adaptation.txt",
+        }
+        registered = {
+            line.split()[0]
+            for line in attributes
+            if line.strip() and not line.lstrip().startswith("#") and "-text" in line and "-diff" in line
+        }
+        self.assertEqual(registered, protected)
+        manifest = json.loads(
+            (REPO / "references/writer-prompts/adaptation-manifest.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            sha256(REPO / manifest["original"]["path"]),
+            manifest["original"]["sha256"],
+        )
+        self.assertEqual(
+            sha256(REPO / manifest["canonical"]["source_path"]),
+            manifest["canonical"]["sha256"],
+        )
+
     def test_init_is_nondestructive_and_creates_state(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "workspace"
