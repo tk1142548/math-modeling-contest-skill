@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
@@ -270,6 +271,48 @@ class SkillTests(unittest.TestCase):
             sha256(REPO / manifest["canonical"]["source_path"]),
             manifest["canonical"]["sha256"],
         )
+
+    def test_plotting_asset_enforces_the_binding_visual_contract(self) -> None:
+        path = REPO / "assets/plotting/contest_plot_style.py"
+        source = path.read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        literals: dict[str, object] = {}
+        for node in tree.body:
+            target = None
+            value = None
+            if isinstance(node, ast.Assign) and len(node.targets) == 1:
+                target, value = node.targets[0], node.value
+            elif isinstance(node, ast.AnnAssign):
+                target, value = node.target, node.value
+            if isinstance(target, ast.Name) and value is not None:
+                try:
+                    literals[target.id] = ast.literal_eval(value)
+                except (ValueError, TypeError):
+                    pass
+        self.assertEqual(literals["PNG_DPI"], 320)
+        self.assertEqual(literals["PAPER_FONT"], "TeX Gyre Termes")
+        self.assertEqual(literals["MATH_FONT"], "TeX Gyre Termes Math")
+        self.assertEqual(literals["SIZE_CLASSES"]["full-standard"], (6.45, 3.25))
+        self.assertEqual(
+            {key: literals["PALETTE"][key] for key in ("ses", "rockets", "integrated")},
+            {"ses": "#0072B2", "rockets": "#D55E00", "integrated": "#009E73"},
+        )
+        savefig_calls = [
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "savefig"
+        ]
+        self.assertGreaterEqual(len(savefig_calls), 3)
+        self.assertTrue(all(all(keyword.arg != "bbox_inches" for keyword in call.keywords) for call in savefig_calls))
+        strict_findfont = [
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "findfont"
+            and any(keyword.arg == "fallback_to_default" and isinstance(keyword.value, ast.Constant) and keyword.value.value is False for keyword in node.keywords)
+        ]
+        self.assertTrue(strict_findfont)
+        for required in ("_gray.png", "pdffonts", "fixed-pdf-media-box", "font-embedding"):
+            self.assertIn(required, source)
 
     def test_init_is_nondestructive_and_creates_state(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
