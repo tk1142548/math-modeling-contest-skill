@@ -2,11 +2,16 @@ from __future__ import annotations
 
 import argparse
 import csv
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 from pathlib import Path
 import re
 import sys
+
+from record_prompt_run import verify_prompt_receipt
+from verify_translation_fidelity import verify_workspace as verify_translation_workspace
+from workflow_evidence import parse_utc, require_registered_agent
 
 
 def sha256(path: Path) -> str:
@@ -94,24 +99,12 @@ def valid_prompt_receipts(root: Path) -> dict[str, dict]:
     receipts: dict[str, dict] = {}
     for path in sorted((root / "05-writer" / "prompt-runs").glob("*.json")):
         payload = load_json(path)
-        if not isinstance(payload, dict) or payload.get("status") != "complete":
+        verified = verify_prompt_receipt(root, payload)
+        if verified is None:
             continue
-        if payload.get("system_prompt", {}).get("path") != "05-writer/prompts/ai-writing-prompts.txt":
-            continue
-        if not path_and_hash_valid(root, payload.get("system_prompt")):
-            continue
-        if not path_and_hash_valid(root, payload.get("request")):
-            continue
-        if not path_and_hash_valid(root, payload.get("output")):
-            continue
-        inputs = payload.get("inputs", [])
-        if not inputs or not all(path_and_hash_valid(root, item) for item in inputs):
-            continue
-        if not str(payload.get("output", {}).get("path", "")).startswith("05-writer/section-drafts/"):
-            continue
-        section = str(payload.get("section", "")).strip()
+        section = str(verified.get("section", "")).strip()
         if section:
-            receipts[section] = payload
+            receipts[section] = verified
     return receipts
 
 
@@ -133,7 +126,44 @@ def valid_agent_run(root: Path, row: dict) -> bool:
         return False
     inputs = row.get("inputs", [])
     outputs = row.get("outputs", [])
+    try:
+        require_registered_agent(
+            root,
+            str(row.get("agent_id", "")).strip(),
+            str(row.get("role", "")).strip(),
+        )
+        started = parse_utc(str(row.get("started_at", "")))
+        completed = parse_utc(str(row.get("completed_at", "")))
+    except ValueError:
+        return False
+    if started > completed or completed > datetime.now(timezone.utc) + timedelta(minutes=5):
+        return False
     return bool(outputs) and all(path_and_hash_valid(root, item) for item in [*inputs, *outputs])
+
+
+def active_agent_runs(root: Path, rows: list[dict]) -> tuple[list[dict], list[dict]]:
+    valid_by_id = {
+        str(row.get("run_id")): row
+        for row in rows
+        if str(row.get("run_id", "")).strip() and valid_agent_run(root, row)
+    }
+    corrections = load_jsonl(root / "02-captain" / "collaboration" / "evidence-corrections.jsonl")
+    valid_corrections: list[dict] = []
+    superseded: set[str] = set()
+    for row in corrections:
+        bad = str(row.get("bad_run_id", "")).strip()
+        replacement = str(row.get("replacement_run_id", "")).strip()
+        if (
+            row.get("status") == "superseded"
+            and bad
+            and replacement
+            and bad != replacement
+            and replacement in valid_by_id
+            and str(row.get("reason", "")).strip()
+        ):
+            superseded.add(bad)
+            valid_corrections.append(row)
+    return [row for run_id, row in valid_by_id.items() if run_id not in superseded], valid_corrections
 
 
 def valid_handoff(root: Path, row: dict) -> bool:
@@ -189,7 +219,17 @@ def stage_checks(root: Path, state: dict, stage: str) -> list[dict]:
         minimum = int(paper.get("minimum_counted_pages", 0) or 0)
         maximum = int(paper.get("maximum_counted_pages", 0) or 0)
         results.append(check("counted-page target registered", minimum >= 1 and maximum >= minimum, f"target={minimum}--{maximum}"))
-        results.append(check("quality profile question count agrees", len(profile.get("writer", {}).get("required_sections", [])) >= questions + 4, "writer section receipts cover all questions and synthesis"))
+        writer_sections = set(profile.get("writer", {}).get("required_sections", []))
+        results.append(check("quality profile question count agrees", len(writer_sections) >= questions + 5, "writer section receipts cover assumptions-architecture, all questions, and synthesis"))
+        results.append(check("assumptions and architecture writer section registered", "assumptions-architecture" in writer_sections, "section=assumptions-architecture"))
+        visual = profile.get("visuals", {})
+        per_question = visual.get("per_question_minimum", {})
+        exemptions = visual.get("zero_figure_exemptions", {})
+        expected_questions = {f"q{i}" for i in range(1, questions + 1)}
+        map_valid = isinstance(per_question, dict) and set(per_question) == expected_questions
+        values_valid = map_valid and all(isinstance(per_question[key], int) and per_question[key] >= 0 for key in expected_questions)
+        zeros_valid = values_valid and all(str(exemptions.get(key, "")).strip() for key in expected_questions if per_question[key] == 0)
+        results.append(check("per-question visual minimum registered", values_valid and zeros_valid, f"minimums={per_question}, zero_exemptions={exemptions}"))
         return results
 
     literature = profile["literature"]
@@ -227,14 +267,14 @@ def stage_checks(root: Path, state: dict, stage: str) -> list[dict]:
     roles = {role for item in agents for role in item.get("roles", [])}
     required_roles = set(collaboration["required_roles"])
     agent_runs = load_jsonl(root / "02-captain" / "collaboration" / "agent-runs.jsonl")
-    valid_runs = [row for row in agent_runs if valid_agent_run(root, row)]
+    valid_runs, valid_corrections = active_agent_runs(root, agent_runs)
     handoffs = load_jsonl(root / "02-captain" / "collaboration" / "handoffs.jsonl")
     valid_handoffs = [row for row in handoffs if valid_handoff(root, row)]
     results.extend(
         [
             check("distinct agents registered", len(distinct_agents) >= int(collaboration["minimum_distinct_agents"]), f"agents={len(distinct_agents)}"),
             check("required collaboration roles registered", required_roles.issubset(roles), f"missing={sorted(required_roles - roles)}"),
-            check("hashed agent runs recorded", len(valid_runs) >= int(collaboration["minimum_completed_agent_runs"]), f"valid_runs={len(valid_runs)}"),
+            check("hashed agent runs recorded", len(valid_runs) >= int(collaboration["minimum_completed_agent_runs"]), f"active_valid_runs={len(valid_runs)}, valid_corrections={len(valid_corrections)}"),
             check("hashed role handoffs accepted", len(valid_handoffs) >= int(collaboration["minimum_handoffs"]), f"valid_handoffs={len(valid_handoffs)}"),
         ]
     )
@@ -244,6 +284,15 @@ def stage_checks(root: Path, state: dict, stage: str) -> list[dict]:
     results.append(check("model-depth matrix covers every question", all(f"q{i}" in matrix_questions for i in range(1, questions + 1)), f"covered={sorted(matrix_questions)}"))
 
     if stage == "phase-1":
+        phase1_receipts = valid_prompt_receipts(root)
+        required_phase1_sections = {"problem-analysis", "assumptions-architecture"}
+        results.append(
+            check(
+                "phase-1 writer invocation proofs complete",
+                required_phase1_sections.issubset(phase1_receipts),
+                f"missing={sorted(required_phase1_sections - phase1_receipts.keys())}",
+            )
+        )
         return results
 
     reviews = load_jsonl(root / "07-reviewer" / "review-rounds.jsonl")
@@ -256,12 +305,15 @@ def stage_checks(root: Path, state: dict, stage: str) -> list[dict]:
         pass_reviews = [row for row in q_reviews if str(row.get("verdict", "")).lower() == "pass" and int(row.get("open_blockers", 1)) == 0 and int(row.get("open_majors", 1)) == 0]
         revise_reviews = [row for row in q_reviews if str(row.get("verdict", "")).lower() == "revise"]
         q_figures = [row for row in load_csv(root / "01-shared" / "style" / "figure-manifest.csv") if row.get("question", "").strip().lower() == stage and row.get("qa_status", "").strip().lower() == "pass"]
+        visual_profile = profile["visuals"]
+        per_question = visual_profile.get("per_question_minimum", {})
+        question_minimum = int(per_question.get(stage, visual_profile.get("minimum_figures_per_question", 2)))
         results.extend(
             [
                 check("question depth contract valid", depth_contract_valid(depth_path, profile["model_depth"]), depth_path.relative_to(root).as_posix()),
                 check("independent question review rounds complete", len(q_reviews) >= int(collaboration["minimum_question_review_rounds"]) and bool(revise_reviews) and bool(pass_reviews), f"valid_rounds={len(q_reviews)}, revise_rounds={len(revise_reviews)}, pass_rounds={len(pass_reviews)}"),
                 check("writer prompt receipt valid", stage in receipts, f"section={stage}"),
-                check("question visual minimum met", len(q_figures) >= int(profile["visuals"]["minimum_figures_per_question"]), f"passed_figures={len(q_figures)}"),
+                check("question visual minimum met", len(q_figures) >= question_minimum, f"passed_figures={len(q_figures)}, required={question_minimum}"),
             ]
         )
         return results
@@ -307,6 +359,21 @@ def stage_checks(root: Path, state: dict, stage: str) -> list[dict]:
                 check("final font inventory matches paper style", bool(metrics.get("font_consistency_pass")) if isinstance(metrics, dict) else False, f"forbidden_fonts={metrics.get('forbidden_fonts', []) if isinstance(metrics, dict) else []}"),
             ]
         )
+        if state.get("language_mode") == "english":
+            translation = verify_translation_workspace(root)
+            stored_report = load_json(root / "06-translator" / "translation-fidelity-report.json", {})
+            stored_current = (
+                isinstance(stored_report, dict)
+                and stored_report.get("passed") is True
+                and stored_report.get("verification_digest") == translation.get("verification_digest")
+            )
+            results.extend(
+                [
+                    check("translation receipt set complete", bool(translation.get("all_receipts_present")), f"required_sections={translation.get('required_sections', [])}"),
+                    check("translation machine fidelity passed", bool(translation.get("passed")), "numbers, units, LaTeX commands, labels, references, citation keys, and formula structure"),
+                    check("translation fidelity report current", stored_current, "06-translator/translation-fidelity-report.json matches current source, output, and receipt hashes"),
+                ]
+            )
         return results
     return [check("known quality-contract stage", False, f"unsupported stage={stage}")]
 

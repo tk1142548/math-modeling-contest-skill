@@ -21,9 +21,9 @@
 - [ ] Write the global architecture and validation plan.
 - [ ] Complete the model-depth matrix, question depth contracts, locked figure style, and visual storyboard.
 - [ ] Run at least one captain review round.
-- [ ] Score the foundation; task coverage, model validity, and evidence/integrity are each at least 8.0.
-- [ ] Draft only low-risk paper sections.
-- [ ] Load the supplied writer system prompt, use the matching request, and record a valid prompt receipt.
+- [ ] Score the foundation; the overall foundation score is at least 8.5 and no hard-fail item remains.
+- [ ] Freeze accepted inputs and requests before drafting `problem-analysis` and `assumptions-architecture`.
+- [ ] Invoke the registered writer from each immutable package and complete the bound receipts.
 - [ ] Run `audit_quality_contracts.py --stage phase-1`.
 - [ ] Run `workflow.py check --gate phase-1`.
 - [ ] Write a checkpoint and follow the selected execution mode.
@@ -37,8 +37,8 @@
 - [ ] Run relevant unit, bound, limiting-case, conservation, baseline, convergence, reproducibility, plausibility, sensitivity, and stress checks.
 - [ ] Run captain review on computation and results.
 - [ ] Run figure QA for font, palette, legend, labels, grayscale, caption claim, and final-width legibility.
-- [ ] Insert the accepted LaTeX content into the global skeleton.
-- [ ] Record the question-section writer prompt receipt.
+- [ ] Freeze the canonical prompt, question request, accepted inputs, and acceptance records before drafting.
+- [ ] Complete the bound question invocation and receipt, then insert the accepted LaTeX content into the global skeleton.
 - [ ] Complete at least two independent reviewer rounds and close every blocker and major defect.
 - [ ] Run captain review on claim-result consistency, figures, units, citations, dependencies, and page budget.
 - [ ] Run `audit_quality_contracts.py --stage qk`.
@@ -50,7 +50,7 @@
 - [ ] Define sensitivity, uncertainty, robustness, and ablation demands from the weakest central claims.
 - [ ] Generate machine-readable analyses and source-linked figures.
 - [ ] Draft validation, sensitivity, strengths, limitations, conclusion, and abstract.
-- [ ] Record prompt receipts for robustness and evaluation, conclusion, and abstract.
+- [ ] Freeze and complete writer invocation evidence for robustness and evaluation, conclusion, and abstract.
 - [ ] Complete at least three independent full-paper review rounds ending in a pass with no blocker or major defect.
 - [ ] Score the full Chinese paper; every dimension is at least 8.0 and overall is at least 8.7.
 - [ ] Run `audit_quality_contracts.py --stage phase-3`.
@@ -60,9 +60,10 @@
 ## English Branch
 
 - [ ] Lock a bilingual glossary from the terminology ledger.
-- [ ] Translate the finalized Chinese LaTeX section by section.
+- [ ] Freeze one structured request with an independent registered translator before each English output exists.
+- [ ] Translate the finalized Chinese LaTeX section by section and complete each bound invocation receipt.
 - [ ] Preserve labels, citations, equations, values, and table/figure identifiers.
-- [ ] Scan for untranslated Chinese, command damage, numerical drift, and term inconsistency.
+- [ ] Run `verify_translation_fidelity.py --write-report` and close every number, unit, command, label, reference, citation, and formula-structure mismatch.
 
 ## Phase 4
 

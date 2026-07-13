@@ -14,13 +14,14 @@ The skill is designed for MCM/ICM, CUMCM, IMMC, and similar contests. It borrows
 - formal search plans, query logs, source notes, coverage matrices, and citation audits prevent token bibliographies;
 - a registered 20--25 page target and per-question depth contracts prevent underdeveloped papers;
 - real agent identities, hashed handoffs, author/reviewer separation, and repeated verification rounds prove collaboration;
-- every substantive section has a receipt proving use of the supplied writer system prompt and accepted inputs;
+- every substantive section has a pre-invocation frozen package containing the full approved prompt, request, exact accepted inputs, acceptance records, writer identity, nonce, and expected output;
+- writer completion receipts are bound to runtime invocation identifiers, exact input sets, output hashes, and verifiable time ordering;
 - candidate models are screened before implementation;
 - each official question has model, code, result, figure, writing, and captain-review contracts;
 - numerical outputs pass applicable baseline, bound, conservation, reproducibility, sensitivity, and stress checks;
 - the paper is assembled in one approved skeleton with a machine-checked page range;
 - visual storyboards require diverse figure types, paper-matching typography, colorblind-safe palettes, non-overlapping legends, and final-width QA;
-- English translation preserves equations, labels, citations, units, and generated values;
+- English translation uses an independent registered translator, structured pre-output requests, section receipts, and machine checks for equations, labels, references, citations, units, commands, and generated values;
 - final PDFs are compiled cleanly, rendered, inspected page by page, and packaged with SHA-256 manifests.
 
 The workflow supports `interactive` checkpoints and `continuous` end-to-end execution. New workspaces default to `multi-agent-required`. Use `role-simulated` only when the runtime genuinely cannot create subagents and register that limitation before Phase 1.
@@ -70,8 +71,12 @@ python scripts/init_workspace.py `
   --min-literature 20 `
   --min-primary-literature 14 `
   --min-numbered-figures 14 `
-  --min-numbered-tables 9
+  --min-numbered-tables 9 `
+  --min-figures-per-question 2
 ```
+
+For an official letter-only task such as `q5`, add `--letter-question q5`. Its local figure
+minimum is zero; the global figure target is unchanged.
 
 Then place official files under `01-shared/`, register the contest profile, and run the first gate:
 
@@ -111,8 +116,10 @@ Use $math-modeling-contest interactively for this CUMCM problem. Stop after Phas
 | `scripts/init_workspace.py` | Non-destructive contest workspace scaffold |
 | `scripts/workflow.py` | Ordered gate checking and state transition control |
 | `scripts/audit_quality_contracts.py` | Literature, collaboration, prompt, review, depth, page, and visual contract audit |
-| `scripts/record_prompt_run.py` | Hash-verified writer system-prompt invocation receipts |
-| `scripts/record_collaboration_event.py` | Hash-verified agent runs, handoffs, and iterative review rounds |
+| `scripts/record_prompt_run.py` | Immutable pre-invocation writer packages and bound completion receipts |
+| `scripts/record_translation_run.py` | Structured pre-output translation requests and bound receipts |
+| `scripts/verify_translation_fidelity.py` | Section-set verification for numbers, units, LaTeX structure, labels, references, and citations |
+| `scripts/record_collaboration_event.py` | Hash-verified agent runs, handoffs, review rounds, and append-only run corrections |
 | `scripts/inspect_pdf.py` | Counted pages, figures, tables, citations, and embedded-font metrics |
 | `scripts/audit_workspace.py` | Final source, manifest, translation, and build audit |
 | `scripts/build_archive.py` | Deterministic verified submission and reproducibility ZIPs |
@@ -136,7 +143,7 @@ This project provides a workflow, not an award guarantee. Teams remain responsib
 The scripts use the Python standard library. Run the test suite with:
 
 ```powershell
-python -m py_compile scripts/init_workspace.py scripts/workflow.py scripts/audit_quality_contracts.py scripts/record_prompt_run.py scripts/record_collaboration_event.py scripts/inspect_pdf.py scripts/audit_workspace.py scripts/build_archive.py assets/plotting/contest_plot_style.py
+python -m py_compile scripts/init_workspace.py scripts/workflow.py scripts/workflow_evidence.py scripts/audit_quality_contracts.py scripts/record_prompt_run.py scripts/record_translation_run.py scripts/verify_translation_fidelity.py scripts/record_collaboration_event.py scripts/inspect_pdf.py scripts/audit_workspace.py scripts/build_archive.py assets/plotting/contest_plot_style.py
 python -m unittest discover -s tests -v
 ```
 

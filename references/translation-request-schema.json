@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "request_status": "frozen-for-translation",
+  "section": "stable-section-id",
+  "translator_agent_id": "registered-translator-agent",
+  "writer_agent_id": "registered-independent-writer-agent",
+  "created_at": "ISO-8601 timestamp with timezone",
+  "nonce": "unique pre-invocation nonce",
+  "source": {"path": "05-writer/section-drafts/stable-section-id.tex", "sha256": "64 lowercase hex characters"},
+  "glossary": {"path": "06-translator/glossary/bilingual-glossary.csv", "sha256": "64 lowercase hex characters"},
+  "instruction": {"path": "06-translator/requests/translation-agent-instruction.txt", "sha256": "64 lowercase hex characters"},
+  "request_template": {"path": "06-translator/requests/translation-request-template.txt", "sha256": "64 lowercase hex characters"},
+  "writer_prompt_receipt": {"path": "05-writer/prompt-runs/run-id.json", "sha256": "64 lowercase hex characters"},
+  "draft_output": {"path": "06-translator/translated-sections/stable-section-id.tex"},
+  "request_hash": "canonical request hash excluding this field"
+}

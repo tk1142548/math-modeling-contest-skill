@@ -87,7 +87,10 @@ Final figure QA:
 
 ## Writing Gate
 
-- a valid section receipt proves the supplied system prompt and matching request were used
+- an immutable call package containing the full canonical prompt, structured request, exact accepted inputs, and acceptance records predates the section output
+- the writer is registered and the only legal output is `05-writer/section-drafts/<section>.tex`
+- a bound runtime invocation record proves exact input-set equality and is finalized after the output
+- a valid section receipt survives full bundle, invocation, identity, time-order, path, and hash revalidation
 - every paragraph has one job
 - every factual or numerical claim maps to the evidence ledger or generated result
 - equations are introduced and interpreted, not dumped
@@ -96,6 +99,14 @@ Final figure QA:
 - the abstract reports methods and quantitative conclusions without unsupported superlatives
 - limitations identify where a conclusion may change
 - internal option-selection notes do not leak into the submission
+
+## Translation Gate
+
+- every required English section has a pre-output frozen translation request and completion receipt
+- the registered translator differs from the source-section writer
+- the request binds the valid writer receipt, exact Chinese source, glossary, instruction, and output path
+- number, unit, LaTeX-command, label, reference, citation-key, and formula-structure multisets match
+- `06-translator/translation-fidelity-report.json` is passing and current for the present hashes
 
 ## Review Gate
 

@@ -10,6 +10,10 @@ Write `01-shared/style/visual-storyboard.md` after the global architecture. Map 
 to one reader question, one core conclusion, the preceding claim, and the next decision.
 For a 20--25 page MCM-style paper, register at least 14 numbered figures, 9 numbered tables,
 and 6 distinct figure types unless the problem genuinely requires a stricter profile.
+Every modeled official question must register at least two passing figures in
+`quality-profile.json`. An official letter-only question may be initialized with a zero local
+minimum through `--letter-question qN`; the reason is recorded and the full-paper figure
+target remains unchanged.
 
 Use a deliberate mix such as system architecture, timeline or capacity buildup, network or
 flow diagram, time--cost frontier, uncertainty distribution, sensitivity tornado or heatmap,

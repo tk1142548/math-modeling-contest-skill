@@ -37,6 +37,7 @@ Required:
 - `02-captain/collaboration/agent-roster.json`, valid hashed agent runs, and handoffs
 - `03-modeler/phase-1/model-depth-matrix.csv` and complete question depth contracts
 - `01-shared/style/visual-storyboard.md` and a locked figure style
+- valid pre-invocation writer packages and completion receipts for `problem-analysis` and `assumptions-architecture`
 
 Acceptance:
 
@@ -45,7 +46,7 @@ Acceptance:
 - every literature module has a verified selected source and the registered source-count minimum is met
 - selected models have a feasible validation path
 - the registered distinct-agent and role requirements have valid evidence
-- foundation score is at least 8.0/10 with no hard-fail item
+- foundation score is at least 8.5/10 with no hard-fail item
 
 ## Question `qk`
 
@@ -62,7 +63,7 @@ Required:
 - source-linked figures in `figures/` when the contract requires figures
 - captain reviews for modeling, computation, and writing
 - at least two independent verified reviewer rounds, with the author and reviewer separated
-- a valid prompt receipt for the question section
+- a valid pre-invocation writer package, bound invocation record, and completion receipt for the question section
 - accepted LaTeX content in the global writer project
 
 Acceptance:
@@ -82,14 +83,14 @@ Required:
 - robustness figures or tables when needed
 - model evaluation, limitations, conclusion, and abstract
 - full-paper rubric report
-- valid prompt receipts for robustness and evaluation, conclusion, and abstract
+- valid pre-invocation writer packages and completion receipts for robustness and evaluation, conclusion, and abstract
 - at least three independent full-paper review rounds ending in a pass with no open blocker or major defect
 
 Acceptance:
 
 - each central conclusion has a validation or robustness basis
 - no conclusion exceeds the evidence ledger status
-- every rubric dimension is at least 7.5 and the overall score is at least 8.0
+- every rubric dimension is at least 8.0 and the overall score is at least 8.7
 - the literature, citation, visual-storytelling, collaboration, and review-loop quality contracts pass
 
 ## Phase 4
@@ -101,6 +102,7 @@ Required:
 - `02-captain/reviews/final-pdf-audit.md`
 - `00-admin/workspace-audit.json` and `.md`
 - `00-admin/final-paper-metrics.json` and `00-admin/quality-audits/phase-4.json`
+- for English submissions, a complete translation receipt set and current passing `06-translator/translation-fidelity-report.json`
 - official submission package when required
 - reproducibility archive when requested
 
@@ -110,5 +112,6 @@ Acceptance:
 - page count complies with the registered rule
 - counted pages fall inside the registered target range and final figure/table counts meet the quality profile
 - every rendered page passes visual inspection
+- English translation preserves registered numbers, units, LaTeX commands, labels, references, citations, and formula structure
 - archive manifests match their contents
 

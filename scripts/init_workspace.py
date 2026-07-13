@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 
 
@@ -18,7 +20,7 @@ def write_text(path: Path, content: str, *, overwrite: bool = False) -> bool:
     if path.exists() and not overwrite:
         return False
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
+    path.write_text(content, encoding="utf-8", newline="\n")
     return True
 
 
@@ -79,6 +81,29 @@ def copy_tree_contents(src_dir: Path, dst_dir: Path, *, overwrite: bool = False)
             shutil.copy2(item, target)
 
 
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def prompt_privacy_scan(text: str) -> dict:
+    email_addresses = re.findall(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", text)
+    absolute_local_paths = [
+        *re.findall(r"(?i)\b[A-Z]:[\\/][^\r\n\t ]+", text),
+        *re.findall(r"/(?:home|Users)/[^\r\n\t ]+", text),
+    ]
+    identity_markers = re.findall(r"(?i)(?:student name|team member|control number|advisor id)\s*[:：]\s*\S+", text)
+    return {
+        "identity_markers": len(identity_markers),
+        "email_addresses": len(email_addresses),
+        "absolute_local_paths": len(absolute_local_paths),
+        "status": "passed" if not (identity_markers or email_addresses or absolute_local_paths) else "failed",
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Initialize a constraint-driven mathematical modeling contest workspace."
@@ -114,6 +139,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-numbered-figures", type=int, default=14)
     parser.add_argument("--min-numbered-tables", type=int, default=9)
     parser.add_argument(
+        "--min-figures-per-question",
+        type=int,
+        default=2,
+        help="Minimum for each modeled question. Must be at least 2.",
+    )
+    parser.add_argument(
+        "--letter-question",
+        action="append",
+        default=[],
+        help="Question identifier for an official letter-only task, for example q5. Its per-question figure minimum is 0 while the full-paper figure target remains unchanged.",
+    )
+    parser.add_argument(
         "--resume",
         action="store_true",
         help="Add missing folders and files without overwriting existing work.",
@@ -139,8 +176,18 @@ def main() -> int:
         parser.error("Literature targets must be positive.")
     if args.min_primary_literature > args.min_literature:
         parser.error("Primary-literature target cannot exceed total literature target.")
-    if args.min_numbered_figures < args.questions:
-        parser.error("The figure target must be at least the official question count.")
+    if args.min_figures_per_question < 2:
+        parser.error("The modeled-question figure minimum must be at least 2.")
+    letter_questions = set(args.letter_question)
+    expected_questions = {f"q{idx}" for idx in range(1, args.questions + 1)}
+    if not letter_questions.issubset(expected_questions):
+        parser.error(f"Letter questions must be among {sorted(expected_questions)}.")
+    per_question_figures = {
+        question: 0 if question in letter_questions else args.min_figures_per_question
+        for question in sorted(expected_questions, key=lambda value: int(value[1:]))
+    }
+    if args.min_numbered_figures < sum(per_question_figures.values()):
+        parser.error("The full-paper figure target cannot be below the sum of per-question minimums.")
     if args.min_numbered_tables < 1:
         parser.error("The table target must be positive.")
 
@@ -175,6 +222,8 @@ def main() -> int:
         root / "03-modeler" / "questions",
         root / "04-coder" / "questions",
         root / "05-writer" / "prompts",
+        root / "05-writer" / "requests",
+        root / "05-writer" / "call-packages",
         root / "05-writer" / "prompt-runs",
         root / "05-writer" / "section-drafts",
         root / "05-writer" / "chinese-project",
@@ -190,6 +239,7 @@ def main() -> int:
                 root / "05-writer" / "english-project",
                 root / "06-translator" / "glossary",
                 root / "06-translator" / "requests",
+                root / "06-translator" / "receipts",
                 root / "06-translator" / "translated-sections",
             ]
         )
@@ -335,6 +385,7 @@ def main() -> int:
         ),
         "02-captain/collaboration/agent-runs.jsonl": "",
         "02-captain/collaboration/handoffs.jsonl": "",
+        "02-captain/collaboration/evidence-corrections.jsonl": "",
         "07-reviewer/review-rounds.jsonl": "",
         "99-logs/master-iteration-log.md": "# Master Iteration Log\n\n",
         "99-logs/stop-checkpoints.md": "# Stop Checkpoints\n\n",
@@ -359,6 +410,7 @@ def main() -> int:
 
     required_sections = [
         "problem-analysis",
+        "assumptions-architecture",
         *[f"q{idx}" for idx in range(1, args.questions + 1)],
         "robustness-evaluation",
         "conclusion",
@@ -399,11 +451,23 @@ def main() -> int:
             "minimum_numbered_figures": args.min_numbered_figures,
             "minimum_numbered_tables": args.min_numbered_tables,
             "minimum_figure_types": 6,
-            "minimum_figures_per_question": 2,
+            "minimum_figures_per_question": args.min_figures_per_question,
+            "per_question_minimum": per_question_figures,
+            "zero_figure_exemptions": {
+                question: "Official letter-only deliverable; full-paper figure target remains binding."
+                for question in sorted(letter_questions)
+            },
             "forbidden_font_fragments": ["DejaVuSans", "LiberationSans", "Arial", "Calibri"],
         },
         "writer": {"required_sections": required_sections},
     }
+    if args.english:
+        quality_profile["translation"] = {
+            "required_sections": required_sections,
+            "request_status": "frozen-for-translation",
+            "require_independent_translator": True,
+            "fidelity_report": "06-translator/translation-fidelity-report.json",
+        }
     write_json(root / "00-admin" / "quality-profile.json", quality_profile, overwrite=overwrite)
     roster = {
         "schema_version": 1,
@@ -412,9 +476,81 @@ def main() -> int:
     }
     write_json(root / "02-captain" / "collaboration" / "agent-roster.json", roster, overwrite=overwrite)
 
-    copy_reference(
-        refs / "ai-writing-prompts.txt",
-        root / "05-writer" / "prompts" / "ai-writing-prompts.txt",
+    prompt_source_dir = refs / "writer-prompts"
+    prompt_source_manifest = json.loads(
+        (prompt_source_dir / "adaptation-manifest.json").read_text(encoding="utf-8")
+    )
+    if prompt_source_manifest.get("approval_status") != "approved":
+        raise ValueError("Writer prompt adaptation manifest is not approved.")
+    if prompt_source_manifest.get("original", {}).get("path") != "references/writer-prompts/original-ai-writing-prompts.txt":
+        raise ValueError("Writer prompt manifest original path is not canonical.")
+    if prompt_source_manifest.get("canonical", {}).get("source_path") != "references/ai-writing-prompts.txt":
+        raise ValueError("Writer prompt manifest canonical source path is not canonical.")
+    if prompt_source_manifest.get("canonical", {}).get("workspace_path") != "05-writer/prompts/ai-writing-prompts.txt":
+        raise ValueError("Writer prompt manifest canonical workspace path is not canonical.")
+    if prompt_source_manifest.get("difference", {}).get("path") != "references/writer-prompts/original-to-canonical.diff":
+        raise ValueError("Writer prompt manifest difference path is not canonical.")
+    original_source = prompt_source_dir / "original-ai-writing-prompts.txt"
+    canonical_source = refs / "ai-writing-prompts.txt"
+    enforcement_note_source = prompt_source_dir / "canonical-adaptation.txt"
+    difference_source = prompt_source_dir / "original-to-canonical.diff"
+    if sha256(original_source) != prompt_source_manifest["original"]["sha256"]:
+        raise ValueError("Immutable original writer prompt hash does not match its source manifest.")
+    if sha256(canonical_source) != prompt_source_manifest["canonical"]["sha256"]:
+        raise ValueError("Approved canonical writer prompt hash does not match its source manifest.")
+    if sha256(enforcement_note_source) != prompt_source_manifest["machine_enforcement_note"]["sha256"]:
+        raise ValueError("Prompt machine-enforcement note hash does not match its source manifest.")
+    if sha256(difference_source) != prompt_source_manifest["difference"]["sha256"]:
+        raise ValueError("Writer prompt difference hash does not match its source manifest.")
+    original_text = original_source.read_text(encoding="utf-8")
+    canonical_text = canonical_source.read_text(encoding="utf-8")
+    enforcement_note_text = enforcement_note_source.read_text(encoding="utf-8")
+    privacy = prompt_privacy_scan(original_text + "\n" + canonical_text + "\n" + enforcement_note_text)
+    if privacy["status"] != "passed":
+        raise ValueError(f"Writer prompts contain identity, email, or absolute-path markers: {privacy}")
+    prompt_dir = root / "05-writer" / "prompts"
+    original_target = prompt_dir / "original-ai-writing-prompts.txt"
+    canonical_target = prompt_dir / "ai-writing-prompts.txt"
+    enforcement_note_target = prompt_dir / "canonical-adaptation.txt"
+    difference_target = prompt_dir / "original-to-canonical.diff"
+    copy_reference(original_source, original_target, overwrite=overwrite)
+    copy_reference(canonical_source, canonical_target, overwrite=overwrite)
+    copy_reference(enforcement_note_source, enforcement_note_target, overwrite=overwrite)
+    copy_reference(difference_source, difference_target, overwrite=overwrite)
+    if sha256(original_target) != sha256(original_source):
+        raise ValueError("Workspace immutable original prompt differs from the approved source.")
+    if sha256(canonical_target) != sha256(canonical_source):
+        raise ValueError("Workspace canonical writer prompt differs from the approved source.")
+    if sha256(enforcement_note_target) != sha256(enforcement_note_source):
+        raise ValueError("Workspace prompt machine-enforcement note differs from the approved source.")
+    if sha256(difference_target) != sha256(difference_source):
+        raise ValueError("Workspace prompt difference record differs from the approved source.")
+    prompt_workspace_manifest = {
+        "schema_version": 2,
+        "original": {"path": "05-writer/prompts/original-ai-writing-prompts.txt", "sha256": sha256(original_target)},
+        "canonical": {"path": "05-writer/prompts/ai-writing-prompts.txt", "sha256": sha256(canonical_target)},
+        "difference": {"path": "05-writer/prompts/original-to-canonical.diff", "sha256": sha256(difference_target)},
+        "machine_enforcement_note": {"path": "05-writer/prompts/canonical-adaptation.txt", "sha256": sha256(enforcement_note_target)},
+        "approval_status": "approved",
+        "approved_by_role": prompt_source_manifest["approved_by_role"],
+        "approved_at": prompt_source_manifest["approved_at"],
+        "privacy_scan": privacy,
+    }
+    write_json(prompt_dir / "prompt-adaptation-manifest.json", prompt_workspace_manifest, overwrite=overwrite)
+    write_json(
+        root / "05-writer" / "requests" / "section-request-template.json",
+        {"schema_version": 1, "section": "", "request_status": "draft", "request_text": ""},
+        overwrite=overwrite,
+    )
+    write_json(
+        root / "05-writer" / "requests" / "accepted-input-manifest-template.json",
+        {
+            "schema_version": 1,
+            "section": "",
+            "request_status": "draft",
+            "accepted_inputs": [],
+            "acceptance_records": [],
+        },
         overwrite=overwrite,
     )
     copy_reference(
@@ -441,6 +577,16 @@ def main() -> int:
         copy_reference(
             refs / "translation-request-template.txt",
             root / "06-translator" / "requests" / "translation-request-template.txt",
+            overwrite=overwrite,
+        )
+        copy_reference(
+            refs / "translation-request-schema.json",
+            root / "06-translator" / "requests" / "translation-request-schema.json",
+            overwrite=overwrite,
+        )
+        copy_reference(
+            refs / "translation-receipt-schema.json",
+            root / "06-translator" / "requests" / "translation-receipt-schema.json",
             overwrite=overwrite,
         )
 

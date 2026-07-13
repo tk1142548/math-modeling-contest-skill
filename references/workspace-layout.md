@@ -23,7 +23,7 @@ contest-workspace/
 ├── 02-captain/
 │   ├── reviews/
 │   ├── decisions/
-│   ├── collaboration/{agent-roster.json,agent-runs.jsonl,handoffs.jsonl}
+│   ├── collaboration/{agent-roster.json,agent-runs.jsonl,handoffs.jsonl,evidence-corrections.jsonl}
 │   └── user-communication/
 ├── 03-modeler/
 │   ├── phase-1/
@@ -41,6 +41,8 @@ contest-workspace/
 │   └── README.md
 ├── 05-writer/
 │   ├── prompts/
+│   ├── requests/
+│   ├── call-packages/<run-id>/{frozen-call-package.json,invocation-record.json}
 │   ├── prompt-runs/
 │   ├── section-drafts/
 │   ├── chinese-project/
@@ -48,7 +50,9 @@ contest-workspace/
 ├── 06-translator/
 │   ├── glossary/
 │   ├── requests/
-│   └── translated-sections/
+│   ├── receipts/
+│   ├── translated-sections/
+│   └── translation-fidelity-report.json
 ├── 07-reviewer/
 │   ├── reviews/
 │   ├── responses/

@@ -36,7 +36,8 @@ Required outputs: source, config, run README, run notes, result tables, figure s
 ## Writer
 
 - load `05-writer/prompts/ai-writing-prompts.txt` as the system prompt before every substantive section
-- create the matching section request and record the system prompt, request, input, and output hashes with `record_prompt_run.py`
+- write only after the captain freezes the structured request, exact accepted inputs, acceptance records, writer identity, and canonical output path with `record_prompt_run.py freeze`
+- bind the completed section to the immutable package and runtime invocation record with `record_prompt_run.py complete`
 - draft only from accepted contracts, registered evidence, and durable result files
 - preserve the global skeleton, page budget, terminology, notation, units, scenario names, and significant figures
 - explain model choice through problem fit and mechanism, without leaking internal option-selection narration
@@ -59,7 +60,10 @@ Required outputs: immutable snapshots, review reports, author-response mappings,
 ## Translator
 
 - build and obey the bilingual glossary before translation
+- remain independent from the registered writer of the source section
+- translate only after `record_translation_run.py freeze` binds the valid writer receipt, source, glossary, instruction, identity, and output path
 - translate finalized Chinese LaTeX section by section
 - preserve commands, labels, citations, equations, values, captions, and table structure
 - do not independently recompute or round numbers
 - report ambiguous terminology rather than inventing variants
+- complete each bound translation receipt and require a current passing machine-fidelity report before Phase 4

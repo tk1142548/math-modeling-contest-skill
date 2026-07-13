@@ -22,6 +22,7 @@ Maintain these machine-readable records:
 - `02-captain/collaboration/agent-roster.json`
 - `02-captain/collaboration/agent-runs.jsonl`
 - `02-captain/collaboration/handoffs.jsonl`
+- `02-captain/collaboration/evidence-corrections.jsonl`
 - `07-reviewer/review-rounds.jsonl`
 
 Each completed agent run must identify the agent, role, bounded task, start and completion
@@ -29,6 +30,22 @@ times, input artifact paths and SHA-256 hashes, output artifact paths and SHA-25
 and status. A handoff must name the sender, receiver, acceptance condition, and transferred
 artifact hashes. Do not record private reasoning; record tasks, evidence, decisions, defects,
 and changes.
+
+Every agent-run timestamp must be ISO 8601 with a timezone, satisfy
+`started_at <= completed_at`, and remain within the five-minute clock-skew tolerance. Do not
+edit a historical JSONL line when old timing evidence is invalid. Record a valid replacement
+run, then append a correction:
+
+```powershell
+python scripts/record_collaboration_event.py correct-run `
+  --root <contest-workspace> `
+  --bad-run-id <invalid-run> `
+  --replacement-run-id <valid-run> `
+  --reason <specific-evidence-reason>
+```
+
+The audit excludes the superseded run only when the replacement still passes identity,
+timestamp, path, and hash validation.
 
 ## Review loop
 
@@ -48,18 +65,35 @@ review, author response, and reviewer verification files all exist and the befor
 hashes are valid. Cosmetic comments cannot substitute for model, evidence, numerical, or
 compliance review.
 
-## Writer prompt receipts
+## Writer invocation proof
 
-The writer must load `05-writer/prompts/ai-writing-prompts.txt` as the system prompt and
-create a section request from the matching prompt-library entry. After every section draft,
-run `scripts/record_prompt_run.py`. The receipt records the system-prompt hash, request
-hash, accepted input hashes, output hash, writer agent, and section label.
+The writer must load `05-writer/prompts/ai-writing-prompts.txt` as the system prompt and use
+the matching structured section request. Before the writer is invoked, run
+`scripts/record_prompt_run.py freeze`. The immutable package embeds the full prompt, request,
+accepted input manifest, accepted artifacts, acceptance records, registered writer, section,
+nonce, creation time, expected output, and hashes. The output must not exist yet.
 
-Required section labels are registered in `00-admin/quality-profile.json`. Every receipt must
-use the canonical system-prompt path, at least one accepted hashed input, and an immutable
-output under `05-writer/section-drafts/`. At minimum use
-receipts for problem analysis, each official question, robustness and evaluation, conclusion,
-and abstract. A copied prompt file without receipts does not satisfy the writing contract.
+After the writer produces exactly `05-writer/section-drafts/<section>.tex`, save the runtime
+invocation record in the call-package directory and run `record_prompt_run.py complete`.
+Completion proves exact input-set equality, correct writer identity, ordering of bundle,
+output, and invocation evidence, and current hashes. A post-hoc package, copied prompt, or
+hand-written receipt does not satisfy the writing contract.
+
+Required section labels are registered in `00-admin/quality-profile.json`. They include
+`problem-analysis`, `assumptions-architecture`, every official question, robustness and
+evaluation, conclusion, and abstract. See
+[invocation-and-translation-protocol.md](invocation-and-translation-protocol.md) for the
+commands and schemas.
+
+## Translation proof
+
+For English submissions, freeze one structured translation request per required section
+before the English output exists. Bind the valid Chinese writer receipt, exact source,
+glossary, translator instruction, registered independent translator, output path, nonce, and
+request hash. Complete the request with a bound invocation record and receipt. Run
+`verify_translation_fidelity.py --write-report`; Phase 4 requires all receipts and a current
+passing report for numbers, units, LaTeX commands, labels, references, citations, and formula
+structure.
 
 ## Submission boundary
 
