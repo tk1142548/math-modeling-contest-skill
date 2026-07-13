@@ -26,6 +26,11 @@ the source commit, command, timestamps, exit code, and every before/after artifa
 The prompt provenance state becomes schema version 3 with `approval_status: pending`. Legacy
 approval is historical evidence, not authorization for the new enforcement contract. Writer
 freeze remains blocked until a new independent review and distinct captain approval complete.
+Later contract upgrades may accept an existing schema-version-3 manifest only when its state and
+subject hashes, four immutable artifacts, privacy scan, and exact pending/no-review/no-approval
+state all validate. The upgrade must also validate the complete prior migration receipt, source
+contract, change-set hash, backup-manifest self-hash, and every backup artifact before trusting
+prior evidence.
 
 The quality profile is migrated by preservation-first deep merge. Existing unknown fields,
 stricter minimums, writer controls, and translator controls remain effective; current mandatory
@@ -40,6 +45,11 @@ Existing ambiguity, numerical-lineage, parameter, method-literature, model-input
 depth contracts are validated and preserved rather than regenerated. Missing current contract
 files are created; existing depth contracts receive only absent keys. Populated rows and lists are
 never cleared by migration.
+
+For a chained upgrade, recover the earliest quality profile only from those fully verified receipt
+backups, then preservation-merge later verified profiles, the current workspace profile, and the
+new baseline. This restores problem-specific policy lost by an earlier migrator without trusting
+an arbitrary file placed under `00-admin/migrations/`.
 
 All file replacements are staged and hash-checked. If any commit or post-write validation fails,
 the migration restores every original file and removes newly created paths. A valid existing

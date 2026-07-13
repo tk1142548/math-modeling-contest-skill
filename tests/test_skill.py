@@ -1025,6 +1025,200 @@ class SkillTests(unittest.TestCase):
             self.assertEqual(json.loads(rerun.stdout)["status"], "already-applied")
             self.assertEqual(workspace_tree_hash(root), migrated_tree)
 
+    def test_chained_migration_recovers_verified_strict_profile_and_stays_pending(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            temp_root = Path(tmp)
+            root = temp_root / "workspace"
+            make_legacy_workspace(root, questions=5)
+            profile_path = root / "00-admin/quality-profile.json"
+            strict_profile = json.loads(profile_path.read_text(encoding="utf-8"))
+            visuals = strict_profile["visuals"]
+            visuals["minimum_numbered_figures"] = 15
+            visuals["minimum_numbered_tables"] = 9
+            visuals["minimum_figure_types"] = 6
+            visuals["minimum_figures_per_question_applies_to"] = ["q1", "q2", "q3", "q4"]
+            visuals["question_figure_minimums"] = {"q1": 3, "q2": 3, "q3": 2, "q4": 3, "q5": 0}
+            visuals["q5_letter_visual_exception"] = {
+                "enabled": True,
+                "reason": "Official Q5 is a one-page agency letter.",
+                "required_evidence_manifest": True,
+                "whole_paper_minimums_unchanged": True,
+            }
+            visuals.pop("per_question_minimum", None)
+            visuals.pop("zero_figure_exemptions", None)
+            strict_profile["writer"].update(
+                {
+                    "required_system_prompt": "05-writer/prompts/ai-writing-prompts.txt",
+                    "integration_after_independent_review_only": True,
+                    "frozen_call_package_required_before_draft": True,
+                    "actual_invocation_identifier_required": True,
+                    "post_hoc_receipt_forbidden": True,
+                }
+            )
+            strict_profile.pop("translation", None)
+            strict_profile["translator"] = {
+                "independent_registered_translator_required": True,
+                "translation_draft_prefix": "06-translator/section-drafts/",
+                "integration_after_independent_review_only": True,
+                "frozen_call_package_required_before_draft": True,
+                "actual_invocation_identifier_required": True,
+                "post_hoc_receipt_forbidden": True,
+                "required_machine_checks": ["numeric-token-equality", "citation-key-equality"],
+            }
+            strict_profile["verified_strict_marker"] = "recover-only-from-verified-receipt"
+            write_json(profile_path, strict_profile)
+
+            protected_contracts = [
+                "01-shared/official-ambiguity-register.csv",
+                "01-shared/numerical-evidence-lineage.csv",
+                "03-modeler/phase-1/parameter-registry.csv",
+                "03-modeler/phase-1/model-method-literature-coverage.csv",
+                "03-modeler/phase-1/model-input-coverage.csv",
+            ]
+            for index, relative in enumerate(protected_contracts, start=1):
+                path = root / relative
+                path.write_bytes(path.read_bytes() + f"fixture-{index},preserved-chain-row\n".encode("utf-8"))
+            depth_paths = []
+            for index in range(1, 6):
+                depth_path = root / f"03-modeler/questions/q{index}/q{index}-depth-contract.json"
+                depth = json.loads(depth_path.read_text(encoding="utf-8"))
+                depth["core_methods"] = [{"method_id": f"M{index}", "name": f"Method {index}"}]
+                depth["critical_inputs"] = [
+                    {"input_id": f"Q{index}-S", "kind": "state", "description": "state"},
+                    {"input_id": f"Q{index}-C", "kind": "constraint", "description": "constraint"},
+                    {"input_id": f"Q{index}-O", "kind": "objective", "description": "objective"},
+                ]
+                write_json(depth_path, depth)
+                depth_paths.append(depth_path.relative_to(root).as_posix())
+            byte_locked = {
+                relative: (root / relative).read_bytes()
+                for relative in [*protected_contracts, *depth_paths]
+            }
+
+            prior_source = temp_root / "prior-source"
+            shutil.copytree(
+                REPO,
+                prior_source,
+                ignore=shutil.ignore_patterns(".git", "__pycache__", "*.pyc"),
+            )
+            prior_migrator = prior_source / "scripts/migrate_workspace.py"
+            prior_text = prior_migrator.read_text(encoding="utf-8")
+            normalization_line = (
+                'normalized_profile = normalize_legacy_quality_profile(profile, int(state["question_count"]))'
+            )
+            self.assertEqual(prior_text.count(normalization_line), 1)
+            prior_text = prior_text.replace(normalization_line, "normalized_profile = profile", 1)
+            merge_block = (
+                "current_profile = merged_quality_profile(\n"
+                "        legacy_profile,\n"
+                "        load_json(baseline / \"00-admin/quality-profile.json\"),\n"
+                "        question_count,\n"
+                "    )"
+            )
+            self.assertEqual(prior_text.count(merge_block), 1)
+            prior_text = prior_text.replace(
+                merge_block,
+                'current_profile = load_json(baseline / "00-admin/quality-profile.json")',
+                1,
+            )
+            prior_migrator.write_text(prior_text, encoding="utf-8", newline="\n")
+            first = subprocess.run(
+                [
+                    sys.executable,
+                    str(prior_migrator),
+                    "--root", str(root),
+                    "--source-commit", "1" * 40,
+                ],
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(first.returncode, 0, first.stderr)
+            first_result = json.loads(first.stdout)
+            lossy_profile = json.loads(profile_path.read_text(encoding="utf-8"))
+            self.assertEqual(
+                lossy_profile["visuals"]["per_question_minimum"],
+                {"q1": 2, "q2": 2, "q3": 2, "q4": 2, "q5": 2},
+            )
+            self.assertEqual(lossy_profile["visuals"]["zero_figure_exemptions"], {})
+            self.assertNotIn("integration_after_independent_review_only", lossy_profile["writer"])
+            self.assertNotIn("translator", lossy_profile)
+            for relative, expected in byte_locked.items():
+                self.assertEqual((root / relative).read_bytes(), expected, relative)
+
+            prompt_paths = [
+                "05-writer/prompts/original-ai-writing-prompts.txt",
+                "05-writer/prompts/ai-writing-prompts.txt",
+                "05-writer/prompts/original-to-canonical.diff",
+                "05-writer/prompts/canonical-adaptation.txt",
+            ]
+            protected_prompt_hashes = {relative: sha256(root / relative) for relative in prompt_paths}
+            first_receipt = root / first_result["receipt"]
+            first_receipt_bytes = first_receipt.read_bytes()
+            manifest_path = root / "05-writer/prompts/prompt-adaptation-manifest.json"
+            pending_manifest_bytes = manifest_path.read_bytes()
+            tampered = json.loads(pending_manifest_bytes.decode("utf-8"))
+            tampered["independent_review"] = {"forged": True}
+            tampered["state_hash"] = canonical_hash(tampered, omit=("state_hash",))
+            write_json(manifest_path, tampered)
+            before_rejection = workspace_tree_hash(root)
+            rejected = run_script(
+                "migrate_workspace.py", "--root", root, "--source-commit", source_commit_for_test()
+            )
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn("Pending prompt provenance", rejected.stderr)
+            self.assertEqual(workspace_tree_hash(root), before_rejection)
+            manifest_path.write_bytes(pending_manifest_bytes)
+
+            unverified_profile = root / "00-admin/migrations/unverified/before/00-admin/quality-profile.json"
+            write_json(
+                unverified_profile,
+                {"schema_version": 2, "visuals": {"minimum_numbered_figures": 999}, "untrusted": True},
+            )
+            second = run_script(
+                "migrate_workspace.py", "--root", root, "--source-commit", source_commit_for_test()
+            )
+            self.assertEqual(second.returncode, 0, second.stderr)
+            second_result = json.loads(second.stdout)
+            self.assertNotEqual(second_result["migration_id"], first_result["migration_id"])
+            recovered = json.loads(profile_path.read_text(encoding="utf-8"))
+            self.assertEqual(
+                recovered["visuals"]["per_question_minimum"],
+                {"q1": 3, "q2": 3, "q3": 2, "q4": 3, "q5": 0},
+            )
+            self.assertEqual(
+                recovered["visuals"]["zero_figure_exemptions"],
+                {"q5": "Official Q5 is a one-page agency letter."},
+            )
+            self.assertTrue(recovered["writer"]["integration_after_independent_review_only"])
+            self.assertTrue(recovered["translation"]["independent_registered_translator_required"])
+            self.assertTrue(recovered["translation"]["post_hoc_receipt_forbidden"])
+            self.assertEqual(recovered["verified_strict_marker"], "recover-only-from-verified-receipt")
+            self.assertNotIn("untrusted", recovered)
+            self.assertNotEqual(recovered["visuals"]["minimum_numbered_figures"], 999)
+            for relative, expected in byte_locked.items():
+                self.assertEqual((root / relative).read_bytes(), expected, relative)
+            self.assertEqual(first_receipt.read_bytes(), first_receipt_bytes)
+            self.assertEqual(
+                {relative: sha256(root / relative) for relative in prompt_paths},
+                protected_prompt_hashes,
+            )
+            final_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertEqual(final_manifest["schema_version"], 3)
+            self.assertEqual(final_manifest["approval_status"], "pending")
+            self.assertIsNone(final_manifest["independent_review"])
+            self.assertIsNone(final_manifest["captain_approval"])
+            self.assertEqual(final_manifest["state_hash"], canonical_hash(final_manifest, omit=("state_hash",)))
+            final_tree = workspace_tree_hash(root)
+            rerun = run_script(
+                "migrate_workspace.py", "--root", root, "--source-commit", source_commit_for_test()
+            )
+            self.assertEqual(rerun.returncode, 0, rerun.stderr)
+            self.assertEqual(json.loads(rerun.stdout)["status"], "already-applied")
+            self.assertEqual(workspace_tree_hash(root), final_tree)
+
     def test_migration_source_contract_covers_toolchain_and_controlled_assets(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             source_copy = Path(tmp) / "source"

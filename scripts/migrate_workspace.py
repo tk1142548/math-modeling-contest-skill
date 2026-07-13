@@ -14,7 +14,8 @@ import tempfile
 from typing import Any, Callable
 
 from init_workspace import validated_prompt_sources
-from workflow_evidence import canonical_hash
+from record_prompt_run import validate_prompt_provenance_state
+from workflow_evidence import canonical_hash, parse_utc
 
 
 LEGACY_ENFORCEMENT_NOTE_HASHES = {
@@ -194,24 +195,10 @@ def artifact_matches(root: Path, item: Any, expected_path: str, expected_hash: s
 
 
 def validate_current_prompt_manifest(root: Path, expected_hashes: dict[str, str]) -> dict[str, Any]:
-    manifest = load_json(root / "05-writer/prompts/prompt-adaptation-manifest.json")
-    if manifest.get("schema_version") != 3:
-        raise ValueError("Migrated prompt provenance must use schema version 3.")
-    if manifest.get("state_hash") != canonical_hash(manifest, omit=("state_hash",)):
-        raise ValueError("Migrated prompt provenance state hash is invalid.")
-    subject = {
-        key: manifest.get(key)
-        for key in ("original", "canonical", "difference", "machine_enforcement_note", "privacy_scan")
-    }
-    if manifest.get("subject_hash") != canonical_hash(subject):
-        raise ValueError("Migrated prompt provenance subject hash is invalid.")
+    manifest = validate_prompt_provenance_state(root, require_approved=False)
     for key, relative in PROMPT_PATHS.items():
         if not artifact_matches(root, manifest.get(key), relative, expected_hashes[key]):
             raise ValueError(f"Migrated prompt provenance artifact is invalid: {key}")
-    if manifest.get("privacy_scan", {}).get("status") != "passed":
-        raise ValueError("Migrated prompt provenance privacy scan is not passing.")
-    if manifest.get("approval_status") not in {"pending", "review-passed-awaiting-captain", "approved"}:
-        raise ValueError("Migrated prompt provenance approval state is invalid.")
     return manifest
 
 
@@ -287,6 +274,137 @@ def validate_existing_receipt(
     return receipt
 
 
+def _is_sha256(value: Any) -> bool:
+    text_value = str(value)
+    return len(text_value) == 64 and all(character in "0123456789abcdef" for character in text_value)
+
+
+def _safe_relative(value: Any) -> str:
+    relative = str(value)
+    path = Path(relative)
+    if not relative or path.is_absolute() or ".." in path.parts or "\\" in relative:
+        raise ValueError(f"Unsafe path in prior migration evidence: {relative!r}")
+    return path.as_posix()
+
+
+def validate_prior_migration_receipt(
+    root: Path,
+    receipt_path: Path,
+) -> tuple[datetime, dict[str, Any] | None]:
+    try:
+        evidence_root = receipt_path.parent.relative_to(root).as_posix()
+    except ValueError as error:
+        raise ValueError("Prior migration receipt is outside the workspace.") from error
+    migration_id = receipt_path.parent.name
+    receipt = load_json(receipt_path)
+    source_files = receipt.get("source_contract_files")
+    changes = receipt.get("changes")
+    if not (
+        receipt.get("schema_version") == 1
+        and receipt.get("migration_id") == migration_id
+        and receipt.get("status") == "complete"
+        and receipt.get("exit_code") == 0
+        and isinstance(source_files, dict)
+        and source_files
+        and all(_safe_relative(path) and _is_sha256(value) for path, value in source_files.items())
+        and receipt.get("source_contract_hash") == canonical_hash(source_files)
+        and isinstance(changes, list)
+        and receipt.get("change_set_hash")
+        == sha256_bytes(
+            json.dumps(changes, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        )
+        and receipt.get("receipt_hash") == canonical_hash(receipt, omit=("receipt_hash",))
+    ):
+        raise ValueError(f"Prior migration receipt is not self-consistent: {evidence_root}")
+    source_commit = str(receipt.get("source_commit", "")).lower()
+    if len(source_commit) != 40 or any(character not in "0123456789abcdef" for character in source_commit):
+        raise ValueError(f"Prior migration source commit is invalid: {evidence_root}")
+    started_at = parse_utc(str(receipt.get("started_at", "")))
+    completed_at = parse_utc(str(receipt.get("completed_at", "")))
+    if completed_at < started_at:
+        raise ValueError(f"Prior migration completion predates its start: {evidence_root}")
+
+    backup = receipt.get("backup_manifest")
+    expected_manifest = f"{evidence_root}/before-manifest.json"
+    if not isinstance(backup, dict) or not artifact_matches(
+        root, backup, expected_manifest, str(backup.get("sha256", ""))
+    ):
+        raise ValueError(f"Prior migration backup manifest is missing or hash-invalid: {evidence_root}")
+    backup_payload = load_json(root / expected_manifest)
+    entries = backup_payload.get("entries")
+    if not (
+        backup_payload.get("schema_version") == 1
+        and backup_payload.get("migration_id") == migration_id
+        and backup_payload.get("before_workspace_tree_hash") == receipt.get("before_workspace_tree_hash")
+        and backup_payload.get("manifest_hash") == canonical_hash(backup_payload, omit=("manifest_hash",))
+        and isinstance(entries, list)
+    ):
+        raise ValueError(f"Prior migration backup manifest is not self-consistent: {evidence_root}")
+    parse_utc(str(backup_payload.get("captured_at", "")))
+    by_path: dict[str, dict[str, Any]] = {}
+    for item in entries:
+        if not isinstance(item, dict):
+            raise ValueError(f"Prior migration backup entry is invalid: {evidence_root}")
+        original = _safe_relative(item.get("path"))
+        backup_path = _safe_relative(item.get("backup_path"))
+        expected_backup = f"{evidence_root}/before/{original}"
+        expected_hash = str(item.get("sha256", ""))
+        if (
+            original in by_path
+            or backup_path != expected_backup
+            or not _is_sha256(expected_hash)
+            or not artifact_matches(
+                root,
+                {"path": backup_path, "sha256": expected_hash},
+                backup_path,
+                expected_hash,
+            )
+            or int(item.get("size_bytes", -1)) != (root / backup_path).stat().st_size
+        ):
+            raise ValueError(f"Prior migration backup entry is missing or hash-invalid: {backup_path}")
+        by_path[original] = item
+
+    quality_path = "00-admin/quality-profile.json"
+    quality_changes = [item for item in changes if isinstance(item, dict) and item.get("path") == quality_path]
+    if not quality_changes:
+        return started_at, None
+    if len(quality_changes) != 1 or quality_path not in by_path:
+        raise ValueError(f"Prior migration quality-profile change lacks a unique backup: {evidence_root}")
+    quality_change = quality_changes[0]
+    quality_backup = by_path[quality_path]
+    if not (
+        quality_change.get("action") == "replace"
+        and quality_change.get("before_sha256") == quality_backup.get("sha256")
+        and _is_sha256(quality_change.get("after_sha256"))
+    ):
+        raise ValueError(f"Prior migration quality-profile hashes are inconsistent: {evidence_root}")
+    recovered = load_json(root / str(quality_backup["backup_path"]))
+    return started_at, recovered
+
+
+def recover_verified_pre_migration_profile(
+    root: Path,
+    current_profile: dict[str, Any],
+    questions: int,
+) -> dict[str, Any]:
+    migration_root = root / "00-admin/migrations"
+    receipt_paths = sorted(migration_root.glob("*/migration-receipt.json")) if migration_root.is_dir() else []
+    if not receipt_paths:
+        raise ValueError("Schema-version-3 upgrade requires a verified prior migration receipt.")
+    recovered: list[tuple[datetime, dict[str, Any]]] = []
+    for receipt_path in receipt_paths:
+        started_at, profile = validate_prior_migration_receipt(root, receipt_path)
+        if profile is not None:
+            recovered.append((started_at, profile))
+    if not recovered:
+        raise ValueError("Verified prior migrations contain no quality-profile backup to recover.")
+    recovered.sort(key=lambda item: item[0])
+    effective = recovered[0][1]
+    for _, profile in recovered[1:]:
+        effective = merged_quality_profile(effective, profile, questions)
+    return merged_quality_profile(effective, current_profile, questions)
+
+
 def validate_legacy_workspace(root: Path, prompt_hashes: dict[str, str]) -> tuple[dict[str, Any], dict[str, Any]]:
     state = load_json(root / "00-admin/project-state.json")
     profile = load_json(root / "00-admin/quality-profile.json")
@@ -305,22 +423,38 @@ def validate_legacy_workspace(root: Path, prompt_hashes: dict[str, str]) -> tupl
     if note_hash not in LEGACY_ENFORCEMENT_NOTE_HASHES | {prompt_hashes["machine_enforcement_note"]}:
         raise ValueError("Legacy machine-enforcement note is not a recognized verified version.")
     manifest = load_json(root / "05-writer/prompts/prompt-adaptation-manifest.json")
-    if manifest.get("schema_version") != 2:
-        raise ValueError("Only a verified schema-version-2 prompt manifest can enter this migration.")
+    schema_version = manifest.get("schema_version")
+    if schema_version not in {2, 3}:
+        raise ValueError("Only verified schema-version-2 or schema-version-3 prompt provenance can enter migration.")
     expected = {**prompt_hashes, "machine_enforcement_note": note_hash}
     if any(
         not artifact_matches(root, manifest.get(key), PROMPT_PATHS[key], expected[key])
         for key in PROMPT_PATHS
     ):
         raise ValueError("Legacy prompt manifest does not bind its actual immutable artifacts.")
+    if schema_version == 2:
+        if not (
+            manifest.get("approval_status") == "approved"
+            and manifest.get("approved_by_role") == "captain"
+            and str(manifest.get("approved_at", "")).strip()
+            and manifest.get("privacy_scan", {}).get("status") == "passed"
+        ):
+            raise ValueError("Legacy prompt manifest approval or privacy evidence is invalid.")
+        return state, profile
+    if note_hash != prompt_hashes["machine_enforcement_note"]:
+        raise ValueError("Schema-version-3 migration input must bind the current machine-enforcement note.")
+    current_manifest = validate_current_prompt_manifest(root, prompt_hashes)
     if not (
-        manifest.get("approval_status") == "approved"
-        and manifest.get("approved_by_role") == "captain"
-        and str(manifest.get("approved_at", "")).strip()
-        and manifest.get("privacy_scan", {}).get("status") == "passed"
+        current_manifest.get("approval_status") == "pending"
+        and current_manifest.get("independent_review") is None
+        and current_manifest.get("captain_approval") is None
     ):
-        raise ValueError("Legacy prompt manifest approval or privacy evidence is invalid.")
-    return state, profile
+        raise ValueError(
+            "Schema-version-3 upgrade input must remain pending with no review or captain approval."
+        )
+    return state, recover_verified_pre_migration_profile(
+        root, profile, int(state["question_count"])
+    )
 
 
 def _profile_number(value: Any) -> bool:
