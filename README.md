@@ -112,6 +112,7 @@ Use $math-modeling-contest interactively for this CUMCM problem. Stop after Phas
 | `scripts/workflow.py` | Ordered gate checking and state transition control |
 | `scripts/audit_quality_contracts.py` | Literature, collaboration, prompt, review, depth, page, and visual contract audit |
 | `scripts/record_prompt_run.py` | Hash-verified writer system-prompt invocation receipts |
+| `scripts/record_collaboration_event.py` | Hash-verified agent runs, handoffs, and iterative review rounds |
 | `scripts/inspect_pdf.py` | Counted pages, figures, tables, citations, and embedded-font metrics |
 | `scripts/audit_workspace.py` | Final source, manifest, translation, and build audit |
 | `scripts/build_archive.py` | Deterministic verified submission and reproducibility ZIPs |
@@ -135,7 +136,7 @@ This project provides a workflow, not an award guarantee. Teams remain responsib
 The scripts use the Python standard library. Run the test suite with:
 
 ```powershell
-python -m py_compile scripts/init_workspace.py scripts/workflow.py scripts/audit_quality_contracts.py scripts/record_prompt_run.py scripts/inspect_pdf.py scripts/audit_workspace.py scripts/build_archive.py assets/plotting/contest_plot_style.py
+python -m py_compile scripts/init_workspace.py scripts/workflow.py scripts/audit_quality_contracts.py scripts/record_prompt_run.py scripts/record_collaboration_event.py scripts/inspect_pdf.py scripts/audit_workspace.py scripts/build_archive.py assets/plotting/contest_plot_style.py
 python -m unittest discover -s tests -v
 ```
 

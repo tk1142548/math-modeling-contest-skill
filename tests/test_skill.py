@@ -41,6 +41,7 @@ class SkillTests(unittest.TestCase):
             "scripts/audit_workspace.py",
             "scripts/audit_quality_contracts.py",
             "scripts/record_prompt_run.py",
+            "scripts/record_collaboration_event.py",
             "scripts/inspect_pdf.py",
             "scripts/build_archive.py",
             "assets/plotting/contest_plot_style.py",
@@ -194,6 +195,56 @@ class SkillTests(unittest.TestCase):
             checks = {item["name"]: item for item in report["checks"]}
             self.assertFalse(checks["final counted pages within target"]["passed"])
             self.assertIn("target=20--25", checks["final counted pages within target"]["detail"])
+
+    def test_collaboration_events_hash_artifacts_and_reject_self_review(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            self.assertEqual(run_script("init_workspace.py", "--root", root, "--questions", "1").returncode, 0)
+            source = root / "input.md"
+            output = root / "output.md"
+            source.write_text("input", encoding="utf-8")
+            output.write_text("output", encoding="utf-8")
+            recorded = run_script(
+                "record_collaboration_event.py", "run",
+                "--root", root,
+                "--run-id", "modeler-q1",
+                "--agent-id", "agent-modeler",
+                "--role", "modeler",
+                "--task", "build q1 contract",
+                "--started-at", "2030-01-01T00:00:00Z",
+                "--input", source,
+                "--output", output,
+            )
+            self.assertEqual(recorded.returncode, 0, recorded.stderr)
+            row = json.loads((root / "02-captain/collaboration/agent-runs.jsonl").read_text(encoding="utf-8"))
+            self.assertEqual(len(row["inputs"][0]["sha256"]), 64)
+            duplicate = run_script(
+                "record_collaboration_event.py", "run",
+                "--root", root,
+                "--run-id", "modeler-q1",
+                "--agent-id", "agent-modeler",
+                "--role", "modeler",
+                "--task", "duplicate",
+                "--started-at", "2030-01-01T00:00:00Z",
+                "--output", output,
+            )
+            self.assertNotEqual(duplicate.returncode, 0)
+            self_review = run_script(
+                "record_collaboration_event.py", "review",
+                "--root", root,
+                "--round-id", "q1-r1",
+                "--scope", "q1",
+                "--author", "same-agent",
+                "--reviewer", "same-agent",
+                "--artifact-snapshot", output,
+                "--review-file", output,
+                "--response-file", output,
+                "--verification-file", output,
+                "--verdict", "pass",
+                "--open-blockers", "0",
+                "--open-majors", "0",
+            )
+            self.assertNotEqual(self_review.returncode, 0)
 
 
 if __name__ == "__main__":

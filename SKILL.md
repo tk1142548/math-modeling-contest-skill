@@ -42,6 +42,8 @@ subagents and register that constraint before Phase 1.
 16. The writer must load the supplied `ai-writing-prompts.txt`, use the matching section request, and create a valid receipt with `scripts/record_prompt_run.py`. A copied prompt file alone does not pass a writing gate.
 17. Plan figures as a visual narrative. Lock paper-matching fonts, semantic colors, legend rules, figure types, and caption claims before plotting; regenerate any figure with overlap, clipping, inconsistent fonts, or weak decision value.
 
+Record collaboration evidence with `scripts/record_collaboration_event.py`; do not hand-edit hashes.
+
 ## First Actions
 
 1. Read [references/stage-checklists.md](references/stage-checklists.md), [references/artifact-contracts.md](references/artifact-contracts.md), [references/logging-spec.md](references/logging-spec.md), [references/collaboration-and-review.md](references/collaboration-and-review.md), [references/literature-workflow.md](references/literature-workflow.md), [references/model-depth-and-page-budget.md](references/model-depth-and-page-budget.md), and [references/visual-storytelling.md](references/visual-storytelling.md).
