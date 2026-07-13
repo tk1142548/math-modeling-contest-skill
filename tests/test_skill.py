@@ -33,9 +33,17 @@ class SkillTests(unittest.TestCase):
             "references/contest-rubric.md",
             "references/evidence-provenance.md",
             "references/quality-gates.md",
+            "references/collaboration-and-review.md",
+            "references/literature-workflow.md",
+            "references/model-depth-and-page-budget.md",
+            "references/visual-storytelling.md",
             "scripts/workflow.py",
             "scripts/audit_workspace.py",
+            "scripts/audit_quality_contracts.py",
+            "scripts/record_prompt_run.py",
+            "scripts/inspect_pdf.py",
             "scripts/build_archive.py",
+            "assets/plotting/contest_plot_style.py",
         ):
             self.assertTrue((REPO / relative).is_file(), relative)
 
@@ -54,6 +62,13 @@ class SkillTests(unittest.TestCase):
             self.assertEqual(state["question_count"], 2)
             self.assertEqual(state["language_mode"], "english")
             self.assertEqual(state["execution_mode"], "continuous")
+            self.assertEqual(state["schema_version"], 2)
+            profile = json.loads((root / "00-admin/quality-profile.json").read_text(encoding="utf-8"))
+            self.assertEqual(profile["paper"]["minimum_counted_pages"], 20)
+            self.assertEqual(profile["paper"]["maximum_counted_pages"], 25)
+            self.assertEqual(profile["collaboration"]["mode"], "multi-agent-required")
+            self.assertTrue((root / "01-shared/style/contest_plot_style.py").is_file())
+            self.assertTrue((root / "07-reviewer/review-rounds.jsonl").is_file())
             sentinel = root / "sentinel.txt"
             sentinel.write_text("preserve", encoding="utf-8")
             refused = run_script("init_workspace.py", "--root", root)
@@ -122,6 +137,63 @@ class SkillTests(unittest.TestCase):
             with zipfile.ZipFile(output) as archive:
                 self.assertEqual(set(archive.namelist()), {"final-paper.pdf", "SHA256SUMS.txt"})
                 self.assertIn("final-paper.pdf", archive.read("SHA256SUMS.txt").decode("utf-8"))
+
+    def test_quality_phase1_rejects_missing_literature_and_agents(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            self.assertEqual(run_script("init_workspace.py", "--root", root, "--questions", "2", "--english").returncode, 0)
+            result = run_script("audit_quality_contracts.py", "--root", root, "--stage", "phase-1")
+            self.assertEqual(result.returncode, 2)
+            report = json.loads(result.stdout)
+            checks = {item["name"]: item for item in report["checks"]}
+            self.assertFalse(checks["verified selected sources reach target"]["passed"])
+            self.assertFalse(checks["distinct agents registered"]["passed"])
+            self.assertFalse(checks["model-depth matrix covers every question"]["passed"])
+
+    def test_prompt_receipt_is_hash_verified(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            self.assertEqual(run_script("init_workspace.py", "--root", root, "--questions", "1").returncode, 0)
+            request = root / "05-writer/prompts/q1-request.txt"
+            source = root / "03-modeler/questions/q1/q1-modeling-document.md"
+            output = root / "05-writer/section-drafts/q1.tex"
+            request.write_text("Use the single-question prompt.", encoding="utf-8")
+            source.write_text("accepted model evidence", encoding="utf-8")
+            output.write_text("\\subsection{Question One} Accepted text.", encoding="utf-8")
+            recorded = run_script(
+                "record_prompt_run.py",
+                "--root", root,
+                "--run-id", "q1-draft-01",
+                "--section", "q1",
+                "--writer-agent-id", "writer-a",
+                "--request-file", request,
+                "--output-file", output,
+                "--input", source,
+            )
+            self.assertEqual(recorded.returncode, 0, recorded.stderr)
+            first = run_script("audit_quality_contracts.py", "--root", root, "--stage", "q1")
+            first_checks = {item["name"]: item for item in json.loads(first.stdout)["checks"]}
+            self.assertTrue(first_checks["writer prompt receipt valid"]["passed"])
+            output.write_text("tampered", encoding="utf-8")
+            second = run_script("audit_quality_contracts.py", "--root", root, "--stage", "q1")
+            second_checks = {item["name"]: item for item in json.loads(second.stdout)["checks"]}
+            self.assertFalse(second_checks["writer prompt receipt valid"]["passed"])
+
+    def test_final_page_target_is_machine_checked(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            self.assertEqual(run_script("init_workspace.py", "--root", root, "--questions", "1").returncode, 0)
+            metrics = {
+                "counted_pages": 13,
+                "source_metrics": {"numbered_figures": 3, "numbered_tables": 5},
+                "embedded_fonts": [],
+            }
+            (root / "00-admin/final-paper-metrics.json").write_text(json.dumps(metrics), encoding="utf-8")
+            result = run_script("audit_quality_contracts.py", "--root", root, "--stage", "phase-4")
+            report = json.loads(result.stdout)
+            checks = {item["name"]: item for item in report["checks"]}
+            self.assertFalse(checks["final counted pages within target"]["passed"])
+            self.assertIn("target=20--25", checks["final counted pages within target"]["detail"])
 
 
 if __name__ == "__main__":

@@ -5,12 +5,12 @@ This is an internal quality rubric, not an official award formula. Score each di
 | Dimension | Weight | 9-point anchor |
 |---|---:|---|
 | Task coverage | 15% | Every requested output is explicit, correctly scoped, and linked across questions. |
-| Model validity | 20% | Assumptions, equations, constraints, units, and system boundaries are coherent and defensible. |
+| Model validity | 20% | A coupled, contest-appropriate model architecture has substantive mechanism depth; assumptions, equations, constraints, units, and system boundaries are coherent and defensible. |
 | Computational rigor | 15% | Results reproduce cleanly and pass baselines, bounds, convergence, and plausibility checks. |
 | Validation and uncertainty | 15% | Central claims survive meaningful validation, sensitivity, or stress tests with limitations stated. |
 | Insight and decision value | 10% | Results identify mechanisms, bottlenecks, thresholds, and actionable trade-offs beyond numerical reporting. |
-| Communication and figures | 10% | The paper has a clear global narrative, readable figures, disciplined notation, and efficient page use. |
-| Evidence and integrity | 10% | Claims, data, parameters, citations, and generated outputs are traceable with calibrated certainty. |
+| Communication and figures | 10% | The 20--25 page argument is dense but readable; diverse figures use paper-matching typography, consistent semantic colors, non-overlapping legends, disciplined notation, and efficient page use. |
+| Evidence and integrity | 10% | A formal search log and coverage matrix support the models; claims, data, parameters, citations, and generated outputs are traceable with calibrated certainty. |
 | Compliance and delivery | 5% | Template, anonymity, page rule, AI-use report, filenames, and package contents comply with registered rules. |
 
 ## Hard Fails
@@ -24,6 +24,10 @@ Regardless of weighted score, do not pass a stage with:
 - a broken official template, page violation, or missing required deliverable
 - inconsistent team number or problem identifier
 - undefined references or citations in the final PDF
+- a counted page total outside the registered target range without an official-rule conflict
+- an unmet literature coverage gate or central parameter without evidence or sensitivity treatment
+- required multi-agent work without valid author/reviewer separation, hashed handoffs, and verified review rounds
+- illegible, clipped, overlapping, font-inconsistent, or source-untraceable central figures
 
 ## Thresholds
 
@@ -33,7 +37,7 @@ Regardless of weighted score, do not pass a stage with:
 - 8.0 to below 8.7: competition-ready after final audit
 - 8.7 or higher: distinction-level internal target; still not an award guarantee
 
-Phase 1 requires at least 8.0 on task coverage, model validity, and evidence/integrity. Phase 3 requires every dimension at least 7.5 and weighted overall at least 8.0.
+Phase 1 requires at least 8.5 on task coverage, model validity, and evidence/integrity. Phase 3 requires every dimension at least 8.0 and weighted overall at least 8.7.
 
 ## Revision Loop
 
@@ -41,5 +45,5 @@ Phase 1 requires at least 8.0 on task coverage, model validity, and evidence/int
 2. Separate structural failures from presentation defects.
 3. Fix the lowest high-weight dimension first.
 4. Re-run affected numerical and provenance checks.
-5. Stop after three rounds or two consecutive weighted improvements below 0.2; report the unresolved bottleneck instead of polishing around it.
+5. Continue until all blocker and major defects are closed. After three rounds, reassess the model or paper architecture before another review; do not substitute cosmetic polishing for unresolved structural work.
 

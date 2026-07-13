@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 import sys
 
+from audit_quality_contracts import stage_checks as quality_stage_checks
+
 
 def now_utc() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
@@ -90,7 +92,6 @@ def check_gate(root: Path, state: dict, gate: str) -> list[dict]:
         ]
     elif re.fullmatch(r"q\d+", gate):
         q = gate
-        qn = q[1:]
         reviews = list((root / "02-captain/reviews").glob(f"{q}-*.md"))
         checks = [
             ("modeling document populated", nonempty(root / f"03-modeler/questions/{q}/{q}-modeling-document.md", 800)),
@@ -119,13 +120,16 @@ def check_gate(root: Path, state: dict, gate: str) -> list[dict]:
         ]
     else:
         raise ValueError(f"Unknown gate: {gate}")
-    return [{"name": name, "passed": passed} for name, passed in checks]
+    results = [{"name": name, "passed": passed} for name, passed in checks]
+    results.extend(quality_stage_checks(root, state, gate))
+    return results
 
 
 def print_check(gate: str, results: list[dict]) -> None:
     print(f"Gate: {gate}")
     for result in results:
-        print(f"[{'PASS' if result['passed'] else 'FAIL'}] {result['name']}")
+        detail = f" -- {result['detail']}" if result.get("detail") else ""
+        print(f"[{'PASS' if result['passed'] else 'FAIL'}] {result['name']}{detail}")
     print(f"Overall: {'PASS' if all(item['passed'] for item in results) else 'FAIL'}")
 
 

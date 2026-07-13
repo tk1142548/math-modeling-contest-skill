@@ -1,4 +1,4 @@
 interface:
   display_name: "Math Modeling Contest"
-  short_description: "Gated, reproducible university modeling contests"
-  default_prompt: "Use $math-modeling-contest to run this contest entry from verified rules through reproducible models, audited writing, and final delivery."
+  short_description: "Multi-agent, reviewed modeling contests"
+  default_prompt: "Use $math-modeling-contest to run this contest entry with verified sources, independent role agents, iterative review, reproducible models, and an audited 20--25 page paper."

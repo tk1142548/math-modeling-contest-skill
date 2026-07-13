@@ -60,6 +60,12 @@ comparison or uncertainty encoding:
 target width:
 export formats:
 reviewer risk:
+figure type:
+paper section:
+paper font:
+palette and semantic mapping:
+legend placement:
+caption claim:
 ```
 
 Use workspace-relative paths in the figure manifest. Separate multiple paths with semicolons.
@@ -74,9 +80,14 @@ Final figure QA:
 - raster output is sharp at final size; vector output keeps selectable text when possible
 - no clipped labels, overlapping text, distorted aspect ratio, or unjustified dual axes
 - uncertainty or sample count is shown when the data supports it
+- font family matches the paper and remains legible at final insertion width
+- the legend does not cover data, uncertainty bands, annotations, or labels
+- figure type contributes to the registered visual-story diversity
+- caption states the supported conclusion rather than only naming variables
 
 ## Writing Gate
 
+- a valid section receipt proves the supplied system prompt and matching request were used
 - every paragraph has one job
 - every factual or numerical claim maps to the evidence ledger or generated result
 - equations are introduced and interpreted, not dumped
@@ -85,3 +96,12 @@ Final figure QA:
 - the abstract reports methods and quantitative conclusions without unsupported superlatives
 - limitations identify where a conclusion may change
 - internal option-selection notes do not leak into the submission
+
+## Review Gate
+
+- the author and reviewer are different registered agents
+- the reviewed artifact is frozen and hashed
+- each blocker and major finding maps to an author response and changed file
+- reviewer verification checks the changed artifact rather than accepting the response text
+- each question has at least two verified rounds and the full paper has at least three
+- the final round records `pass` with no open blocker or major defect

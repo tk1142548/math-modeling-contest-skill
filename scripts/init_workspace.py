@@ -102,6 +102,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Checkpoint behavior. Default for new workspaces: interactive.",
     )
     parser.add_argument(
+        "--collaboration-mode",
+        choices=("multi-agent-required", "role-simulated"),
+        default="multi-agent-required",
+        help="Require hashed independent-agent evidence or explicitly register serial role simulation.",
+    )
+    parser.add_argument("--paper-min-pages", type=int, default=20)
+    parser.add_argument("--paper-max-pages", type=int, default=25)
+    parser.add_argument("--min-literature", type=int, default=15)
+    parser.add_argument("--min-primary-literature", type=int, default=10)
+    parser.add_argument("--min-numbered-figures", type=int, default=12)
+    parser.add_argument("--min-numbered-tables", type=int, default=8)
+    parser.add_argument(
         "--resume",
         action="store_true",
         help="Add missing folders and files without overwriting existing work.",
@@ -121,6 +133,16 @@ def main() -> int:
         parser.error("--resume and --force cannot be used together.")
     if args.questions < 1:
         parser.error("--questions must be at least 1.")
+    if args.paper_min_pages < 1 or args.paper_max_pages < args.paper_min_pages:
+        parser.error("The paper page range must be positive and ordered.")
+    if args.min_literature < 1 or args.min_primary_literature < 1:
+        parser.error("Literature targets must be positive.")
+    if args.min_primary_literature > args.min_literature:
+        parser.error("Primary-literature target cannot exceed total literature target.")
+    if args.min_numbered_figures < args.questions:
+        parser.error("The figure target must be at least the official question count.")
+    if args.min_numbered_tables < 1:
+        parser.error("The table target must be positive.")
 
     root = Path(args.root).expanduser().resolve()
     existed_with_content = root.exists() and any(root.iterdir())
@@ -148,11 +170,18 @@ def main() -> int:
         root / "02-captain" / "reviews",
         root / "02-captain" / "decisions",
         root / "02-captain" / "user-communication",
+        root / "02-captain" / "collaboration",
         root / "03-modeler" / "phase-1",
         root / "03-modeler" / "questions",
         root / "04-coder" / "questions",
         root / "05-writer" / "prompts",
+        root / "05-writer" / "prompt-runs",
+        root / "05-writer" / "section-drafts",
         root / "05-writer" / "chinese-project",
+        root / "07-reviewer" / "reviews",
+        root / "07-reviewer" / "responses",
+        root / "07-reviewer" / "verifications",
+        root / "07-reviewer" / "snapshots",
         root / "99-logs",
     ]
     if args.english:
@@ -168,7 +197,30 @@ def main() -> int:
         directory.mkdir(parents=True, exist_ok=True)
 
     for idx in range(1, args.questions + 1):
-        (root / "03-modeler" / "questions" / f"q{idx}").mkdir(parents=True, exist_ok=True)
+        model_question = root / "03-modeler" / "questions" / f"q{idx}"
+        model_question.mkdir(parents=True, exist_ok=True)
+        write_json(
+            model_question / f"q{idx}-depth-contract.json",
+            {
+                "schema_version": 1,
+                "question": f"q{idx}",
+                "official_task": "",
+                "system_boundary": "",
+                "time_resolution": "",
+                "mechanism_layers": [],
+                "core_equations_or_operators": [],
+                "state_or_decision_variables": [],
+                "binding_constraints": "",
+                "baseline_or_bound": "",
+                "validation_tests": [],
+                "uncertainty_sources": [],
+                "cross_question_inputs": "",
+                "cross_question_outputs": "",
+                "decision_insight": "",
+                "status": "draft",
+            },
+            overwrite=overwrite,
+        )
     create_question_dirs(
         root / "04-coder" / "questions", args.questions, overwrite=overwrite
     )
@@ -193,6 +245,20 @@ def main() -> int:
             "# Global Paper Skeleton and Page Budget\n\n"
             "| Section | Purpose | Inputs | Page budget | Status |\n"
             "|---|---|---|---:|---|\n"
+        ),
+        "01-shared/literature/literature-search-plan.md": (
+            "# Literature Search Plan\n\n"
+            "| Module ID | Evidence need | Databases or official sites | Query | "
+            "Inclusion rule | Completion condition |\n"
+            "|---|---|---|---|---|---|\n"
+        ),
+        "01-shared/literature/literature-query-log.csv": (
+            "query_id,module_id,database_or_site,query,searched_at,result_url,source_key,"
+            "source_tier,source_type,selection_status,reason,verified_at,notes\n"
+        ),
+        "01-shared/literature/literature-coverage-matrix.csv": (
+            "module_id,module,required_claim_or_parameter,source_key,source_tier,source_type,"
+            "question,usage,verified,status,notes\n"
         ),
         "00-admin/progress-checkpoints.md": (
             "# Progress Checkpoints\n\n"
@@ -221,14 +287,24 @@ def main() -> int:
         ),
         "01-shared/literature/refs.bib": "",
         "01-shared/style/figure-style.md": (
-            "# Figure Style\n\n- Palette and semantic color mapping:\n"
-            "- Font family and final size:\n- Legend language:\n"
-            "- Line, marker, and uncertainty rules:\n- Export formats:\n"
-            "- Figure naming convention:\n"
+            "# Figure Style\n\n- Paper font family: TeX Gyre Termes\n"
+            "- Palette and semantic color mapping: Ocean Dusk with stable scenario colors\n"
+            "- Final label size: 8.3--10.2 pt at insertion width\n- Legend language: submission language\n"
+            "- Legend placement: outside data-dense regions; no overlap accepted\n"
+            "- Line, marker, and uncertainty rules: color plus redundant line/marker encoding\n"
+            "- Export formats: vector PDF and 320 DPI PNG\n"
+            "- Figure naming convention: fig_<question>_<claim>\n"
         ),
         "01-shared/style/figure-manifest.csv": (
-            "figure_id,core_conclusion,source_data,generation_script,outputs,"
-            "caption_status,qa_status,notes\n"
+            "figure_id,question,figure_type,paper_section,core_conclusion,source_data,"
+            "generation_script,outputs,paper_font,palette,legend_qa,label_qa,grayscale_qa,"
+            "caption_claim,caption_status,qa_status,notes\n"
+        ),
+        "01-shared/style/visual-storyboard.md": (
+            "# Visual Storyboard\n\n"
+            "| Order | Figure ID | Reader question | Core conclusion | Preceding claim | "
+            "Next decision | Target page | Status |\n"
+            "|---:|---|---|---|---|---|---:|---|\n"
         ),
         "03-modeler/phase-1/background-analysis.md": (
             "# Background Analysis\n\n## Official objectives and outputs\n\n"
@@ -252,6 +328,14 @@ def main() -> int:
             "Sensitivity or stress test | Pass condition |\n"
             "|---|---|---|---|---|---|\n"
         ),
+        "03-modeler/phase-1/model-depth-matrix.csv": (
+            "question,mechanism_layers,state_or_decision_variables,binding_constraints,"
+            "baseline_or_bound,validation_tests,uncertainty_sources,cross_question_link,"
+            "decision_insight,status\n"
+        ),
+        "02-captain/collaboration/agent-runs.jsonl": "",
+        "02-captain/collaboration/handoffs.jsonl": "",
+        "07-reviewer/review-rounds.jsonl": "",
         "99-logs/master-iteration-log.md": "# Master Iteration Log\n\n",
         "99-logs/stop-checkpoints.md": "# Stop Checkpoints\n\n",
     }
@@ -260,7 +344,7 @@ def main() -> int:
 
     state_path = root / "00-admin" / "project-state.json"
     state = {
-        "schema_version": 1,
+        "schema_version": 2,
         "question_count": args.questions,
         "language_mode": "english" if args.english else "chinese",
         "execution_mode": execution_mode,
@@ -273,9 +357,67 @@ def main() -> int:
     }
     write_json(state_path, state, overwrite=overwrite)
 
+    required_sections = [
+        "problem-analysis",
+        *[f"q{idx}" for idx in range(1, args.questions + 1)],
+        "robustness-evaluation",
+        "conclusion",
+        "abstract",
+    ]
+    quality_profile = {
+        "schema_version": 2,
+        "paper": {
+            "minimum_counted_pages": args.paper_min_pages,
+            "maximum_counted_pages": args.paper_max_pages,
+            "excluded_tail_pages": 1 if args.english else 0,
+            "counting_rule": "Register the official rule in contest-profile.md and count the AI-use report according to that rule.",
+        },
+        "literature": {
+            "minimum_bibliography_entries": args.min_literature,
+            "minimum_primary_sources": args.min_primary_literature,
+            "minimum_distinct_citation_keys": max(12, args.min_primary_literature),
+            "minimum_query_log_rows": args.min_literature,
+            "minimum_coverage_modules": max(args.questions + 3, 8),
+        },
+        "collaboration": {
+            "mode": args.collaboration_mode,
+            "minimum_distinct_agents": 4 if args.collaboration_mode == "multi-agent-required" else 1,
+            "required_roles": ["captain", "modeler", "coder", "writer", "reviewer"] + (["translator"] if args.english else []),
+            "minimum_completed_agent_runs": 4 if args.collaboration_mode == "multi-agent-required" else 1,
+            "minimum_question_review_rounds": 2,
+            "minimum_full_paper_review_rounds": 3,
+        },
+        "model_depth": {
+            "minimum_mechanism_layers": 2,
+            "minimum_core_equations": 3,
+            "minimum_state_or_decision_variables": 3,
+            "minimum_validation_tests": 3,
+            "minimum_uncertainty_sources": 2,
+        },
+        "visuals": {
+            "minimum_numbered_figures": args.min_numbered_figures,
+            "minimum_numbered_tables": args.min_numbered_tables,
+            "minimum_figure_types": 6,
+            "minimum_figures_per_question": 2,
+        },
+        "writer": {"required_sections": required_sections},
+    }
+    write_json(root / "00-admin" / "quality-profile.json", quality_profile, overwrite=overwrite)
+    roster = {
+        "schema_version": 1,
+        "collaboration_mode": args.collaboration_mode,
+        "agents": [],
+    }
+    write_json(root / "02-captain" / "collaboration" / "agent-roster.json", roster, overwrite=overwrite)
+
     copy_reference(
         refs / "ai-writing-prompts.txt",
         root / "05-writer" / "prompts" / "ai-writing-prompts.txt",
+        overwrite=overwrite,
+    )
+    copy_reference(
+        assets.parent / "plotting" / "contest_plot_style.py",
+        root / "01-shared" / "style" / "contest_plot_style.py",
         overwrite=overwrite,
     )
     copy_tree_contents(
@@ -304,6 +446,8 @@ def main() -> int:
     print(f"Prepared {args.questions} question folders.")
     print(f"Language mode: {'english' if args.english else 'chinese'}")
     print(f"Execution mode: {execution_mode}")
+    print(f"Collaboration mode: {args.collaboration_mode}")
+    print(f"Counted-page target: {args.paper_min_pages}-{args.paper_max_pages}")
     actual_state = json.loads(state_path.read_text(encoding="utf-8"))
     print(f"State: {actual_state['status']}")
     print(f"Overwrite mode: {'yes' if overwrite else 'no'}")

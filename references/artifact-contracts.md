@@ -9,6 +9,7 @@ Required:
 - `00-admin/contest-profile.md`: all rule fields completed with no unknown mandatory item
 - `00-admin/rules-evidence.md`: authoritative URL or official file for each rule, access date, and local hash when applicable
 - `00-admin/global-paper-skeleton.md`: section purpose and page budget totaling no more than the registered limit
+- `00-admin/quality-profile.json`: counted-page range, literature, model-depth, collaboration, review, and visual minimums
 - `01-shared/problem/`: official statement and attachments
 - `02-captain/reviews/phase0-template-compile.md`: engine, command, exit code, warnings, PDF path, and template provenance
 
@@ -27,17 +28,23 @@ Required:
 - `03-modeler/phase-1/model-scorecard.md`
 - `03-modeler/phase-1/validation-plan.md`
 - `01-shared/literature/literature-notes.md` and `refs.bib`
+- `01-shared/literature/literature-search-plan.md`, `literature-query-log.csv`, and `literature-coverage-matrix.csv`
 - `01-shared/evidence-ledger.csv`
 - `01-shared/data-manifest.csv`
 - `01-shared/terminology-ledger.csv`
 - `01-shared/assumption-register.md`
 - at least one captain review and an accepted rubric score
+- `02-captain/collaboration/agent-roster.json`, valid hashed agent runs, and handoffs
+- `03-modeler/phase-1/model-depth-matrix.csv` and complete question depth contracts
+- `01-shared/style/visual-storyboard.md` and a locked figure style
 
 Acceptance:
 
 - every question has an output contract and a dependency map
 - every external fact, parameter, and planned dataset has a provenance status
+- every literature module has a verified selected source and the registered source-count minimum is met
 - selected models have a feasible validation path
+- the registered distinct-agent and role requirements have valid evidence
 - foundation score is at least 8.0/10 with no hard-fail item
 
 ## Question `qk`
@@ -46,6 +53,7 @@ Required:
 
 - `03-modeler/questions/qk/qk-modeling-document.md`
 - `03-modeler/questions/qk/qk-figure-contracts.md`
+- `03-modeler/questions/qk/qk-depth-contract.json`
 - `04-coder/questions/qk/qk-coding-task.md`
 - one executable source file in `src/`
 - completed `04-coder/questions/qk/README.md`
@@ -53,6 +61,8 @@ Required:
 - a run note recording configuration, runtime, checks, and limitations
 - source-linked figures in `figures/` when the contract requires figures
 - captain reviews for modeling, computation, and writing
+- at least two independent verified reviewer rounds, with the author and reviewer separated
+- a valid prompt receipt for the question section
 - accepted LaTeX content in the global writer project
 
 Acceptance:
@@ -61,6 +71,7 @@ Acceptance:
 - reported values are reproducible from the documented command
 - baseline, bound, limiting-case, or independent checks pass or have a valid exemption
 - all figure claims trace to source data and code
+- at least the registered number of question figures pass font, palette, legend, label, grayscale, and caption QA
 - the paper agrees with the accepted result files
 
 ## Phase 3
@@ -71,12 +82,15 @@ Required:
 - robustness figures or tables when needed
 - model evaluation, limitations, conclusion, and abstract
 - full-paper rubric report
+- valid prompt receipts for robustness and evaluation, conclusion, and abstract
+- at least three independent full-paper review rounds ending in a pass with no open blocker or major defect
 
 Acceptance:
 
 - each central conclusion has a validation or robustness basis
 - no conclusion exceeds the evidence ledger status
 - every rubric dimension is at least 7.5 and the overall score is at least 8.0
+- the literature, citation, visual-storytelling, collaboration, and review-loop quality contracts pass
 
 ## Phase 4
 
@@ -86,6 +100,7 @@ Required:
 - compilation log
 - `02-captain/reviews/final-pdf-audit.md`
 - `00-admin/workspace-audit.json` and `.md`
+- `00-admin/final-paper-metrics.json` and `00-admin/quality-audits/phase-4.json`
 - official submission package when required
 - reproducibility archive when requested
 
@@ -93,6 +108,7 @@ Acceptance:
 
 - no fatal compile error, undefined reference/citation, placeholder, or missing required file
 - page count complies with the registered rule
+- counted pages fall inside the registered target range and final figure/table counts meet the quality profile
 - every rendered page passes visual inspection
 - archive manifests match their contents
 

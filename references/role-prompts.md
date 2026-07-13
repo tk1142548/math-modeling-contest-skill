@@ -35,6 +35,8 @@ Required outputs: source, config, run README, run notes, result tables, figure s
 
 ## Writer
 
+- load `05-writer/prompts/ai-writing-prompts.txt` as the system prompt before every substantive section
+- create the matching section request and record the system prompt, request, input, and output hashes with `record_prompt_run.py`
 - draft only from accepted contracts, registered evidence, and durable result files
 - preserve the global skeleton, page budget, terminology, notation, units, scenario names, and significant figures
 - explain model choice through problem fit and mechanism, without leaking internal option-selection narration
@@ -42,6 +44,17 @@ Required outputs: source, config, run README, run notes, result tables, figure s
 - maintain citations, labels, captions, and bibliography consistency
 
 Required outputs: Phase 1 low-risk sections, accepted question sections, synthesis sections, and the final abstract.
+
+## Reviewer
+
+- remain independent from the author of the artifact under review
+- freeze and hash the artifact before review
+- inspect model validity, equations and units, computation, provenance, literature support, visual narrative, writing, compliance, and page architecture
+- classify findings as blocker, major, or minor and make each finding testable
+- verify the author response against changed files and hashes; do not accept a response by assertion
+- repeat review until no blocker or major defect remains and record an explicit pass
+
+Required outputs: immutable snapshots, review reports, author-response mappings, verification reports, and machine-readable review-round records.
 
 ## Translator
 

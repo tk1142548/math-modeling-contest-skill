@@ -3,7 +3,7 @@
 [![CI](https://github.com/tk1142548/math-modeling-contest-skill/actions/workflows/ci.yml/badge.svg)](https://github.com/tk1142548/math-modeling-contest-skill/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A constraint-driven Codex skill for university mathematical modeling contests. It turns an official problem package into a source-tracked, reproducible, visually audited submission through explicit workflow gates.
+A constraint-driven Codex skill for university mathematical modeling contests. It turns an official problem package into a source-tracked, multi-agent, independently reviewed, reproducible, and visually audited submission through explicit workflow gates.
 
 The skill is designed for MCM/ICM, CUMCM, IMMC, and similar contests. It borrows rigorous provenance, review, and validation practices from research workflows while keeping the deliverable centered on contest modeling, decision value, page limits, and team execution.
 
@@ -11,14 +11,19 @@ The skill is designed for MCM/ICM, CUMCM, IMMC, and similar contests. It borrows
 
 - official rules, inputs, templates, and hashes are registered before modeling;
 - literature, data, assumptions, terminology, and numerical claims remain traceable;
+- formal search plans, query logs, source notes, coverage matrices, and citation audits prevent token bibliographies;
+- a registered 20--25 page target and per-question depth contracts prevent underdeveloped papers;
+- real agent identities, hashed handoffs, author/reviewer separation, and repeated verification rounds prove collaboration;
+- every substantive section has a receipt proving use of the supplied writer system prompt and accepted inputs;
 - candidate models are screened before implementation;
 - each official question has model, code, result, figure, writing, and captain-review contracts;
 - numerical outputs pass applicable baseline, bound, conservation, reproducibility, sensitivity, and stress checks;
-- the paper is assembled in one approved skeleton with a controlled page budget;
+- the paper is assembled in one approved skeleton with a machine-checked page range;
+- visual storyboards require diverse figure types, paper-matching typography, colorblind-safe palettes, non-overlapping legends, and final-width QA;
 - English translation preserves equations, labels, citations, units, and generated values;
 - final PDFs are compiled cleanly, rendered, inspected page by page, and packaged with SHA-256 manifests.
 
-The workflow supports `interactive` checkpoints and `continuous` end-to-end execution. It does not require multiple agents; role separation is preserved in the workspace even when one agent executes the roles serially.
+The workflow supports `interactive` checkpoints and `continuous` end-to-end execution. New workspaces default to `multi-agent-required`. Use `role-simulated` only when the runtime genuinely cannot create subagents and register that limitation before Phase 1.
 
 ## Workflow
 
@@ -58,7 +63,14 @@ python scripts/init_workspace.py `
   --root <contest-workspace> `
   --questions 5 `
   --english `
-  --execution-mode continuous
+  --execution-mode continuous `
+  --collaboration-mode multi-agent-required `
+  --paper-min-pages 20 `
+  --paper-max-pages 25 `
+  --min-literature 15 `
+  --min-primary-literature 10 `
+  --min-numbered-figures 12 `
+  --min-numbered-tables 8
 ```
 
 Then place official files under `01-shared/`, register the contest profile, and run the first gate:
@@ -98,6 +110,9 @@ Use $math-modeling-contest interactively for this CUMCM problem. Stop after Phas
 | `references/` | Artifact contracts, provenance rules, quality gates, rubric, prompts, and release policy |
 | `scripts/init_workspace.py` | Non-destructive contest workspace scaffold |
 | `scripts/workflow.py` | Ordered gate checking and state transition control |
+| `scripts/audit_quality_contracts.py` | Literature, collaboration, prompt, review, depth, page, and visual contract audit |
+| `scripts/record_prompt_run.py` | Hash-verified writer system-prompt invocation receipts |
+| `scripts/inspect_pdf.py` | Counted pages, figures, tables, citations, and embedded-font metrics |
 | `scripts/audit_workspace.py` | Final source, manifest, translation, and build audit |
 | `scripts/build_archive.py` | Deterministic verified submission and reproducibility ZIPs |
 | `assets/` | LaTeX drafting assets; third-party license details are in `THIRD_PARTY_NOTICES.md` |
@@ -120,7 +135,7 @@ This project provides a workflow, not an award guarantee. Teams remain responsib
 The scripts use the Python standard library. Run the test suite with:
 
 ```powershell
-python -m py_compile scripts/init_workspace.py scripts/workflow.py scripts/audit_workspace.py scripts/build_archive.py
+python -m py_compile scripts/init_workspace.py scripts/workflow.py scripts/audit_quality_contracts.py scripts/record_prompt_run.py scripts/inspect_pdf.py scripts/audit_workspace.py scripts/build_archive.py assets/plotting/contest_plot_style.py
 python -m unittest discover -s tests -v
 ```
 

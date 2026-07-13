@@ -6,12 +6,15 @@ contest-workspace/
 │   ├── contest-profile.md
 │   ├── rules-evidence.md
 │   ├── global-paper-skeleton.md
+│   ├── quality-profile.json
+│   ├── final-paper-metrics.json
 │   ├── project-state.json
 │   └── progress-checkpoints.md
 ├── 01-shared/
 │   ├── problem/
 │   ├── data/{raw,processed,external}/
 │   ├── literature/{literature-notes.md,refs.bib}/
+│   ├── literature/{literature-search-plan.md,literature-query-log.csv,literature-coverage-matrix.csv}/
 │   ├── style/{figure-style.md,figure-manifest.csv}/
 │   ├── evidence-ledger.csv
 │   ├── data-manifest.csv
@@ -20,6 +23,7 @@ contest-workspace/
 ├── 02-captain/
 │   ├── reviews/
 │   ├── decisions/
+│   ├── collaboration/{agent-roster.json,agent-runs.jsonl,handoffs.jsonl}
 │   └── user-communication/
 ├── 03-modeler/
 │   ├── phase-1/
@@ -37,12 +41,20 @@ contest-workspace/
 │   └── README.md
 ├── 05-writer/
 │   ├── prompts/
+│   ├── prompt-runs/
+│   ├── section-drafts/
 │   ├── chinese-project/
 │   └── english-project/
 ├── 06-translator/
 │   ├── glossary/
 │   ├── requests/
 │   └── translated-sections/
+├── 07-reviewer/
+│   ├── reviews/
+│   ├── responses/
+│   ├── verifications/
+│   ├── snapshots/
+│   └── review-rounds.jsonl
 └── 99-logs/
     ├── master-iteration-log.md
     └── stop-checkpoints.md
@@ -59,3 +71,4 @@ Rules:
 7. Treat `01-shared/literature/refs.bib` as the bibliography source of truth and log each sync to writer projects.
 8. Treat `00-admin/project-state.json` as machine state and `99-logs/master-iteration-log.md` as human review history.
 9. Keep internal model scorecards and rejected alternatives out of the final paper and public release artifacts.
+10. Keep agent runs, handoffs, prompt receipts, reviews, responses, and verifications in the reproducibility archive but out of the submission package.

@@ -1,6 +1,6 @@
 ---
 name: math-modeling-contest
-description: Run university mathematical modeling contest projects through rule registration, evidence and data provenance, candidate-model screening, question-level modeling, reproducible computation, contest-grade figures, Chinese-first LaTeX drafting, controlled English translation, sensitivity and validation analysis, rubric-based captain gates, final PDF inspection, and checksum-based delivery archives. Use for MCM/ICM, CUMCM, IMMC, and similar team modeling contests when Codex must organize or execute an end-to-end entry with high process discipline.
+description: Run university mathematical modeling contest projects through registered page and model-depth targets, formal literature search, hashed multi-agent role handoffs, independent iterative review, prompt-receipted Chinese-first writing, reproducible computation, contest-grade visual storytelling, controlled English translation, final PDF inspection, and checksum-based delivery archives. Use for MCM/ICM, CUMCM, IMMC, and similar team modeling contests when Codex must organize or execute an end-to-end entry with high process discipline.
 ---
 
 # Math Modeling Contest
@@ -13,9 +13,14 @@ Run one contest entry as a gated workflow with these roles:
 - `modeler`: turn the statement into mathematical objects, screen candidate models, define assumptions, validation, preprocessing, and figures
 - `coder`: implement approved models, preserve provenance, run numerical checks, and generate reproducible tables and figures
 - `writer`: draft only from accepted evidence, models, and results inside one approved paper skeleton
+- `reviewer`: independently challenge the frozen model, computation, evidence, writing, and visuals until major defects are closed
 - `translator`: for English submissions, lock terminology and translate the finalized Chinese LaTeX section by section
 
-When the user explicitly requests subagents, create independent role agents when available. Otherwise simulate the roles serially while preserving role folders, review gates, and logs.
+Use real independent agents whenever subagents are available. The initialized default is
+`multi-agent-required`: register at least four distinct agents, keep authors and reviewers
+separate, hash every run and handoff, and preserve only task/evidence records rather than
+private reasoning. Use `role-simulated` only when the runtime genuinely cannot create
+subagents and register that constraint before Phase 1.
 
 ## Hard Rules
 
@@ -32,10 +37,14 @@ When the user explicitly requests subagents, create independent role agents when
 11. When English is required, complete the modeling and full Chinese paper first unless the user explicitly overrides this order. Preserve LaTeX commands and use the locked glossary during translation.
 12. Render and inspect the final PDF. Text extraction alone is not a layout review.
 13. Distinguish the official submission package from the reproducibility archive. Never imply that internal logs or code should be uploaded to a contest portal unless the rules require them.
+14. Treat `00-admin/quality-profile.json` as a binding contract. For a 25-page MCM-style entry, default to 20--25 counted pages, at least 15 verified references, 12 numbered figures, 8 numbered tables, and the registered model-depth minimums. Change these only to match an official rule or a stricter user requirement.
+15. A role folder is not multi-agent evidence. Record agent identities, hashed inputs and outputs, handoffs, author/reviewer separation, responses, and verification rounds using [references/collaboration-and-review.md](references/collaboration-and-review.md).
+16. The writer must load the supplied `ai-writing-prompts.txt`, use the matching section request, and create a valid receipt with `scripts/record_prompt_run.py`. A copied prompt file alone does not pass a writing gate.
+17. Plan figures as a visual narrative. Lock paper-matching fonts, semantic colors, legend rules, figure types, and caption claims before plotting; regenerate any figure with overlap, clipping, inconsistent fonts, or weak decision value.
 
 ## First Actions
 
-1. Read [references/stage-checklists.md](references/stage-checklists.md), [references/artifact-contracts.md](references/artifact-contracts.md), and [references/logging-spec.md](references/logging-spec.md).
+1. Read [references/stage-checklists.md](references/stage-checklists.md), [references/artifact-contracts.md](references/artifact-contracts.md), [references/logging-spec.md](references/logging-spec.md), [references/collaboration-and-review.md](references/collaboration-and-review.md), [references/literature-workflow.md](references/literature-workflow.md), [references/model-depth-and-page-budget.md](references/model-depth-and-page-budget.md), and [references/visual-storytelling.md](references/visual-storytelling.md).
 2. Register the contest name, problem identifier, language, question count, deadline, page rule, template rule, AI-use rule, deliverables, and execution mode.
 3. Select `interactive` or `continuous` execution:
    - `interactive`: stop for user approval at every major checkpoint.
@@ -43,7 +52,7 @@ When the user explicitly requests subagents, create independent role agents when
 4. Initialize the workspace only after the profile is known:
 
 ```powershell
-python scripts/init_workspace.py --root <contest-workspace> --questions 4 --english --execution-mode continuous
+python scripts/init_workspace.py --root <contest-workspace> --questions 4 --english --execution-mode continuous --collaboration-mode multi-agent-required --paper-min-pages 20 --paper-max-pages 25
 ```
 
 Use `--resume` to add missing scaffold files without overwriting work. Use `--force` only for a disposable workspace.
@@ -78,7 +87,8 @@ Execute:
 2. Register problem files and external data in the manifests with hashes.
 3. Compile the empty official or registered fallback template and record the command, engine, exit status, and PDF path.
 4. Define the global paper skeleton and page budget.
-5. Run `workflow.py check --gate phase-0`, log the checkpoint, and follow the selected execution mode.
+5. Register the quality profile, including counted pages, literature coverage, model depth, collaboration, review rounds, and visual targets.
+6. Run `workflow.py check --gate phase-0`, log the checkpoint, and follow the selected execution mode.
 
 ### Phase 1: Evidence, Decomposition, and Model Architecture
 
@@ -90,34 +100,37 @@ Load:
 
 Execute:
 
-1. Parse objectives, outputs, constraints, ambiguities, coupled decisions, and data gaps.
-2. Build the literature package, evidence ledger, data manifest, terminology ledger, and assumption register.
-3. Compare viable model families in an internal scorecard. Test fit to the question, data demand, validation path, interpretability, numerical risk, and contest time/page budget.
-4. Draft the global model architecture, dependency graph between questions, validation plan, and paper skeleton.
-5. Let the captain review and score the foundation. Revise until all hard gates pass and the contest rubric foundation score is at least 8.0/10.
-6. Let the writer draft only low-risk sections: problem restatement, assumptions, notation, and approved headings.
-7. Run `workflow.py check --gate phase-1`, log the checkpoint, and follow the selected execution mode.
+1. Register the agent roster, give each agent a bounded role task, and record hashed inputs and outputs.
+2. Parse objectives, outputs, constraints, ambiguities, coupled decisions, and data gaps.
+3. Execute the formal search protocol. Complete the search plan, query log, verified notes, BibTeX, coverage matrix, evidence ledger, data manifest, terminology ledger, and assumption register before architecture acceptance.
+4. Compare viable model families in an internal scorecard. Test fit to the question, data demand, validation path, interpretability, numerical risk, and contest time/page budget.
+5. Draft the global model architecture, model-depth matrix, question depth contracts, dependency graph, validation plan, page architecture, and visual storyboard.
+6. Let an independent reviewer challenge the foundation and let the captain score it. Revise until all hard gates pass and the contest rubric foundation score is at least 8.5/10.
+7. Let the writer draft only low-risk sections using the supplied system prompt and section request. Record the prompt receipt.
+8. Run `audit_quality_contracts.py --stage phase-1`, then run `workflow.py check --gate phase-1`, log the checkpoint, and follow the selected execution mode.
 
 ### Phase 2: Question Loop
 
 For each question `qk`:
 
 1. The modeler writes the artifact contract: objective, inputs, outputs, assumptions, equations, constraints, algorithm, validation plan, uncertainty plan, and figure contracts.
-2. The captain reviews the modeling document and records concrete changes.
+2. An independent reviewer critiques the modeling document; the modeler responds and the reviewer verifies the revision.
 3. The coder implements the accepted model with a single documented entry command, explicit configuration, deterministic seeds when applicable, durable result tables, and source-linked figures.
 4. Run applicable numerical gates. Compare against at least one baseline, bound, limiting case, or independent calculation unless mathematically impossible; record why when exempted.
-5. The captain reviews code, result plausibility, provenance, and failure modes.
-6. The writer inserts the accepted question section into the global paper skeleton and cites only registered evidence and generated results.
-7. The captain checks claim-result consistency, units, figures, cross-question dependencies, and page budget.
-8. Run `workflow.py check --gate qk`, log the checkpoint, and follow the selected execution mode.
+5. The reviewer and captain inspect code, result plausibility, provenance, failure modes, and visual contracts. Regenerate figures that fail font, color, legend, label, grayscale, or caption QA.
+6. The writer loads `ai-writing-prompts.txt`, uses the single-question request, drafts from accepted artifacts, and records the prompt run.
+7. The reviewer checks claim-result consistency, units, citations, figures, cross-question dependencies, and page budget. Complete at least two verified rounds for the question, with a final `pass` and no open blocker or major defect.
+8. Run `audit_quality_contracts.py --stage qk`, then run `workflow.py check --gate qk`, log the checkpoint, and follow the selected execution mode.
 
 ### Phase 3: Robustness and Synthesis
 
 1. Let the writer and modeler define sensitivity, uncertainty, robustness, and ablation demands from the paper's weakest claims.
 2. Let the coder run the requested analyses and store machine-readable outputs and figure source data.
 3. Draft sensitivity, validation, strengths, limitations, and conclusion sections. Write the abstract last.
-4. Score the full Chinese paper with [references/contest-rubric.md](references/contest-rubric.md). Revise any dimension below 7.5 and require an overall score of at least 8.0 before translation.
-5. Run `workflow.py check --gate phase-3`, log the checkpoint, and follow the selected execution mode.
+4. Use the supplied writing prompt for robustness, evaluation, conclusion, and abstract; record each receipt.
+5. Run at least three independent full-paper review rounds across model validity, numerical traceability, evidence and citations, visual narrative, writing, compliance, and page architecture. Require a final `pass` with no open blocker or major defect.
+6. Score the full Chinese paper with [references/contest-rubric.md](references/contest-rubric.md). Revise any dimension below 8.0 and require an overall score of at least 8.7 before translation.
+7. Run `audit_quality_contracts.py --stage phase-3`, then run `workflow.py check --gate phase-3`, log the checkpoint, and follow the selected execution mode.
 
 ### English Submission Branch
 
@@ -133,15 +146,22 @@ Load [references/release-and-submission.md](references/release-and-submission.md
 1. Compile from a clean build directory and inspect the log for errors, undefined references/citations, missing files, and layout-affecting warnings.
 2. Count pages using the registered contest rule, including the AI-use report treatment.
 3. Render every page to images and inspect typography, equations, tables, figures, captions, page numbering, and whitespace.
-4. Run:
+4. Generate counted-page, visual, citation, table, and font metrics:
 
 ```powershell
+python scripts/inspect_pdf.py --root <contest-workspace> --paper <final-paper.pdf>
+```
+
+5. Run:
+
+```powershell
+python scripts/audit_quality_contracts.py --root <contest-workspace> --stage phase-4 --write-report
 python scripts/audit_workspace.py --root <contest-workspace> --write-report
 python scripts/workflow.py check --root <contest-workspace> --gate phase-4
 ```
 
-5. Build two archives when requested: the official submission package and the reproducibility bundle. Use `scripts/build_archive.py`; each archive must contain a SHA-256 manifest.
-6. Deliver the final paper, audit report, archive manifest, and a concise map of the workspace.
+6. Build two archives when requested: the official submission package and the reproducibility bundle. Use `scripts/build_archive.py`; each archive must contain a SHA-256 manifest.
+7. Deliver the final paper, audit report, archive manifest, and a concise map of the workspace.
 
 ## Reference Routing
 
@@ -155,3 +175,7 @@ python scripts/workflow.py check --root <contest-workspace> --gate phase-4
 - [references/role-prompts.md](references/role-prompts.md): role responsibilities and boundaries
 - [references/literature-template.md](references/literature-template.md): source note format
 - [references/ai-writing-prompts.txt](references/ai-writing-prompts.txt): section drafting prompts
+- [references/literature-workflow.md](references/literature-workflow.md): search, verification, coverage, and citation audit
+- [references/collaboration-and-review.md](references/collaboration-and-review.md): multi-agent evidence, handoffs, prompt receipts, and reviewer loops
+- [references/model-depth-and-page-budget.md](references/model-depth-and-page-budget.md): substantive model depth and 20--25 page architecture
+- [references/visual-storytelling.md](references/visual-storytelling.md): storyboard, paper-matching typography, palette, legend, and visual QA
