@@ -30,6 +30,10 @@ Use the bundled `assets/plotting/contest_plot_style.py`. Export quantitative vis
 vector PDF and 300 DPI PNG. Do not use red--green-only distinctions, rainbow colormaps,
 unjustified dual axes, 3-D effects, or legends covering data.
 
+The final font inventory rejects DejaVu Sans, Liberation Sans, Arial, and Calibri unless the
+registered paper font itself uses that family. This prevents a visually plausible chart from
+passing while silently embedding a different default plotting font.
+
 ## Figure contract and QA
 
 Extend each figure-manifest row with:

@@ -42,7 +42,8 @@ Use the following loop for every question and for the full paper:
 6. Repeat until the reviewer records `pass` and no blocker or major defect remains.
 
 Require at least two completed review rounds per official question and three full-paper
-rounds unless the registered contest profile requires more. A round counts only when the
+rounds unless the registered contest profile requires more. At least one round must return
+`revise`, and a later round must return `pass`; repeated unchecked passes are not iteration. A round counts only when the
 review, author response, and reviewer verification files all exist and the before/after
 hashes are valid. Cosmetic comments cannot substitute for model, evidence, numerical, or
 compliance review.
@@ -54,7 +55,9 @@ create a section request from the matching prompt-library entry. After every sec
 run `scripts/record_prompt_run.py`. The receipt records the system-prompt hash, request
 hash, accepted input hashes, output hash, writer agent, and section label.
 
-Required section labels are registered in `00-admin/quality-profile.json`. At minimum use
+Required section labels are registered in `00-admin/quality-profile.json`. Every receipt must
+use the canonical system-prompt path, at least one accepted hashed input, and an immutable
+output under `05-writer/section-drafts/`. At minimum use
 receipts for problem analysis, each official question, robustness and evaluation, conclusion,
 and abstract. A copied prompt file without receipts does not satisfy the writing contract.
 

@@ -116,6 +116,15 @@ def main() -> int:
         counted_pages = physical_pages - excluded
         if counted_pages < 1:
             raise ValueError("Excluded tail pages consume the entire PDF.")
+        fonts = pdffonts(paper)
+        forbidden_fragments = profile["visuals"].get("forbidden_font_fragments", [])
+        forbidden_fonts = sorted(
+            {
+                row["name"]
+                for row in fonts
+                if any(fragment.lower() in row["name"].lower() for fragment in forbidden_fragments)
+            }
+        )
         payload = {
             "schema_version": 1,
             "paper": paper.relative_to(root).as_posix() if paper.is_relative_to(root) else paper.name,
@@ -125,7 +134,9 @@ def main() -> int:
             "page_counter": counter,
             "page_target": profile["paper"],
             "source_metrics": tex_metrics(project.resolve()),
-            "embedded_fonts": pdffonts(paper),
+            "embedded_fonts": fonts,
+            "forbidden_fonts": forbidden_fonts,
+            "font_consistency_pass": bool(fonts) and not forbidden_fonts,
         }
         output = Path(args.output).expanduser() if args.output else root / "00-admin" / "final-paper-metrics.json"
         if not output.is_absolute():

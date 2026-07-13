@@ -22,6 +22,9 @@ freezing the global architecture and keep it active when new parameters or metho
 7. Before drafting, run `scripts/audit_quality_contracts.py --stage phase-1`. Resolve missing
    modules, weak numerical parameters, duplicate identifiers, and uncited selected sources.
 
+Every selected query-log source must have one unique `source_key` that resolves to the shared
+`refs.bib`. Phase 1 fails when the selected-source count and BibTeX count disagree.
+
 ## Default contest-depth target
 
 For a 20--25 page MCM-style paper, register at least 15 verified bibliography entries, at

@@ -384,6 +384,7 @@ def main() -> int:
             "minimum_distinct_agents": 4 if args.collaboration_mode == "multi-agent-required" else 1,
             "required_roles": ["captain", "modeler", "coder", "writer", "reviewer"] + (["translator"] if args.english else []),
             "minimum_completed_agent_runs": 4 if args.collaboration_mode == "multi-agent-required" else 1,
+            "minimum_handoffs": 3 if args.collaboration_mode == "multi-agent-required" else 0,
             "minimum_question_review_rounds": 2,
             "minimum_full_paper_review_rounds": 3,
         },
@@ -399,6 +400,7 @@ def main() -> int:
             "minimum_numbered_tables": args.min_numbered_tables,
             "minimum_figure_types": 6,
             "minimum_figures_per_question": 2,
+            "forbidden_font_fragments": ["DejaVuSans", "LiberationSans", "Arial", "Calibri"],
         },
         "writer": {"required_sections": required_sections},
     }

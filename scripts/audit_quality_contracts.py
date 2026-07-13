@@ -83,11 +83,20 @@ def bibliography_and_citations(root: Path, state: dict, project_name: str | None
     return bibliography, citations
 
 
+def bibliography_keys(path: Path) -> set[str]:
+    if not path.is_file():
+        return set()
+    text = path.read_text(encoding="utf-8", errors="replace")
+    return set(re.findall(r"(?mi)^\s*@\w+\s*\{\s*([^,\s]+)", text))
+
+
 def valid_prompt_receipts(root: Path) -> dict[str, dict]:
     receipts: dict[str, dict] = {}
     for path in sorted((root / "05-writer" / "prompt-runs").glob("*.json")):
         payload = load_json(path)
         if not isinstance(payload, dict) or payload.get("status") != "complete":
+            continue
+        if payload.get("system_prompt", {}).get("path") != "05-writer/prompts/ai-writing-prompts.txt":
             continue
         if not path_and_hash_valid(root, payload.get("system_prompt")):
             continue
@@ -95,7 +104,10 @@ def valid_prompt_receipts(root: Path) -> dict[str, dict]:
             continue
         if not path_and_hash_valid(root, payload.get("output")):
             continue
-        if not all(path_and_hash_valid(root, item) for item in payload.get("inputs", [])):
+        inputs = payload.get("inputs", [])
+        if not inputs or not all(path_and_hash_valid(root, item) for item in inputs):
+            continue
+        if not str(payload.get("output", {}).get("path", "")).startswith("05-writer/section-drafts/"):
             continue
         section = str(payload.get("section", "")).strip()
         if section:
@@ -122,6 +134,21 @@ def valid_agent_run(root: Path, row: dict) -> bool:
     inputs = row.get("inputs", [])
     outputs = row.get("outputs", [])
     return bool(outputs) and all(path_and_hash_valid(root, item) for item in [*inputs, *outputs])
+
+
+def valid_handoff(root: Path, row: dict) -> bool:
+    sender = str(row.get("sender_agent_id", "")).strip()
+    receiver = str(row.get("receiver_agent_id", "")).strip()
+    artifacts = row.get("artifacts", [])
+    return (
+        bool(sender)
+        and bool(receiver)
+        and sender != receiver
+        and bool(str(row.get("acceptance_condition", "")).strip())
+        and str(row.get("status", "")).lower() == "accepted"
+        and bool(artifacts)
+        and all(path_and_hash_valid(root, item) for item in artifacts)
+    )
 
 
 def depth_contract_valid(path: Path, minimums: dict) -> bool:
@@ -180,12 +207,16 @@ def stage_checks(root: Path, state: dict, stage: str) -> list[dict]:
         for row in coverage_rows
         if row.get("verified", "").strip().lower() == "yes" and row.get("status", "").strip().lower() == "selected"
     }
+    shared_bib = bibliography_keys(root / "01-shared" / "literature" / "refs.bib")
+    selected_keys = {row.get("source_key", "").strip() for row in selected if row.get("source_key", "").strip()}
     results.extend(
         [
             check("literature search queries recorded", len(query_rows) >= int(literature["minimum_query_log_rows"]), f"rows={len(query_rows)}"),
             check("verified selected sources reach target", len(selected) >= int(literature["minimum_bibliography_entries"]), f"selected={len(selected)}"),
             check("primary or authoritative sources reach target", len(primary) >= int(literature["minimum_primary_sources"]), f"primary={len(primary)}"),
             check("literature modules covered", len(verified_modules) >= int(literature["minimum_coverage_modules"]), f"verified_modules={len(verified_modules)}"),
+            check("shared BibTeX reaches source target", len(shared_bib) >= int(literature["minimum_bibliography_entries"]), f"bib_entries={len(shared_bib)}"),
+            check("selected sources resolve to shared BibTeX", selected_keys.issubset(shared_bib) and len(selected_keys) == len(selected), f"unresolved={sorted(selected_keys - shared_bib)}, selected_keys={len(selected_keys)}"),
         ]
     )
 
@@ -197,11 +228,14 @@ def stage_checks(root: Path, state: dict, stage: str) -> list[dict]:
     required_roles = set(collaboration["required_roles"])
     agent_runs = load_jsonl(root / "02-captain" / "collaboration" / "agent-runs.jsonl")
     valid_runs = [row for row in agent_runs if valid_agent_run(root, row)]
+    handoffs = load_jsonl(root / "02-captain" / "collaboration" / "handoffs.jsonl")
+    valid_handoffs = [row for row in handoffs if valid_handoff(root, row)]
     results.extend(
         [
             check("distinct agents registered", len(distinct_agents) >= int(collaboration["minimum_distinct_agents"]), f"agents={len(distinct_agents)}"),
             check("required collaboration roles registered", required_roles.issubset(roles), f"missing={sorted(required_roles - roles)}"),
             check("hashed agent runs recorded", len(valid_runs) >= int(collaboration["minimum_completed_agent_runs"]), f"valid_runs={len(valid_runs)}"),
+            check("hashed role handoffs accepted", len(valid_handoffs) >= int(collaboration["minimum_handoffs"]), f"valid_handoffs={len(valid_handoffs)}"),
         ]
     )
 
@@ -220,11 +254,12 @@ def stage_checks(root: Path, state: dict, stage: str) -> list[dict]:
         depth_path = root / "03-modeler" / "questions" / stage / f"{stage}-depth-contract.json"
         q_reviews = [row for row in valid_reviews if str(row.get("scope", "")).lower() == stage]
         pass_reviews = [row for row in q_reviews if str(row.get("verdict", "")).lower() == "pass" and int(row.get("open_blockers", 1)) == 0 and int(row.get("open_majors", 1)) == 0]
+        revise_reviews = [row for row in q_reviews if str(row.get("verdict", "")).lower() == "revise"]
         q_figures = [row for row in load_csv(root / "01-shared" / "style" / "figure-manifest.csv") if row.get("question", "").strip().lower() == stage and row.get("qa_status", "").strip().lower() == "pass"]
         results.extend(
             [
                 check("question depth contract valid", depth_contract_valid(depth_path, profile["model_depth"]), depth_path.relative_to(root).as_posix()),
-                check("independent question review rounds complete", len(q_reviews) >= int(collaboration["minimum_question_review_rounds"]) and bool(pass_reviews), f"valid_rounds={len(q_reviews)}, pass_rounds={len(pass_reviews)}"),
+                check("independent question review rounds complete", len(q_reviews) >= int(collaboration["minimum_question_review_rounds"]) and bool(revise_reviews) and bool(pass_reviews), f"valid_rounds={len(q_reviews)}, revise_rounds={len(revise_reviews)}, pass_rounds={len(pass_reviews)}"),
                 check("writer prompt receipt valid", stage in receipts, f"section={stage}"),
                 check("question visual minimum met", len(q_figures) >= int(profile["visuals"]["minimum_figures_per_question"]), f"passed_figures={len(q_figures)}"),
             ]
@@ -241,6 +276,7 @@ def stage_checks(root: Path, state: dict, stage: str) -> list[dict]:
     required_sections = set(profile["writer"]["required_sections"])
     full_reviews = [row for row in valid_reviews if str(row.get("scope", "")).lower().startswith("full-paper")]
     full_passes = [row for row in full_reviews if str(row.get("verdict", "")).lower() == "pass" and int(row.get("open_blockers", 1)) == 0 and int(row.get("open_majors", 1)) == 0]
+    full_revisions = [row for row in full_reviews if str(row.get("verdict", "")).lower() == "revise"]
     results.extend(
         [
             check("bibliography entry target met", len(bibliography) >= int(literature["minimum_bibliography_entries"]), f"entries={len(bibliography)}"),
@@ -250,7 +286,7 @@ def stage_checks(root: Path, state: dict, stage: str) -> list[dict]:
             check("numbered visual manifest target met", len(qa_rows) >= int(profile["visuals"]["minimum_numbered_figures"]), f"passed_rows={len(qa_rows)}"),
             check("visual type diversity met", len(figure_types) >= int(profile["visuals"]["minimum_figure_types"]), f"types={sorted(figure_types)}"),
             check("visual QA fields complete", bool(qa_rows) and visual_rows_complete, "font, palette, legend, labels, grayscale, and caption claim are registered"),
-            check("independent full-paper review rounds complete", len(full_reviews) >= int(collaboration["minimum_full_paper_review_rounds"]) and bool(full_passes), f"valid_rounds={len(full_reviews)}, pass_rounds={len(full_passes)}"),
+            check("independent full-paper review rounds complete", len(full_reviews) >= int(collaboration["minimum_full_paper_review_rounds"]) and bool(full_revisions) and bool(full_passes), f"valid_rounds={len(full_reviews)}, revise_rounds={len(full_revisions)}, pass_rounds={len(full_passes)}"),
         ]
     )
     if stage == "phase-3":
@@ -268,6 +304,7 @@ def stage_checks(root: Path, state: dict, stage: str) -> list[dict]:
                 check("final numbered figure target met", int(source_metrics.get("numbered_figures", 0) or 0) >= int(profile["visuals"]["minimum_numbered_figures"]), f"figures={source_metrics.get('numbered_figures', 0)}"),
                 check("final numbered table target met", int(source_metrics.get("numbered_tables", 0) or 0) >= int(profile["visuals"]["minimum_numbered_tables"]), f"tables={source_metrics.get('numbered_tables', 0)}"),
                 check("embedded font inventory recorded", bool(metrics.get("embedded_fonts")) if isinstance(metrics, dict) else False, "pdffonts inventory must be non-empty"),
+                check("final font inventory matches paper style", bool(metrics.get("font_consistency_pass")) if isinstance(metrics, dict) else False, f"forbidden_fonts={metrics.get('forbidden_fonts', []) if isinstance(metrics, dict) else []}"),
             ]
         )
         return results
