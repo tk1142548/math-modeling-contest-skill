@@ -37,7 +37,7 @@ subagents and register that constraint before Phase 1.
 11. When English is required, complete the modeling and full Chinese paper first unless the user explicitly overrides this order. Preserve LaTeX commands and use the locked glossary during translation.
 12. Render and inspect the final PDF. Text extraction alone is not a layout review.
 13. Distinguish the official submission package from the reproducibility archive. Never imply that internal logs or code should be uploaded to a contest portal unless the rules require them.
-14. Treat `00-admin/quality-profile.json` as a binding contract. For a 25-page MCM-style entry, default to 20--25 counted pages, at least 20 verified references including 14 primary or authoritative sources, 15 numbered figures, 9 numbered tables, and the registered model-depth minimums. Change these only to match an official rule or a stricter user requirement.
+14. Treat `00-admin/quality-profile.json` as a binding contract. For a 25-page MCM-style entry, default to 20--25 counted pages, 12 pt minimum body/table/caption text, at least 20 verified references including 14 primary or authoritative sources, 15 numbered figures, 9 numbered tables, and the registered model-depth minimums. Change these only to match an official rule or a stricter user requirement.
 15. A role folder is not multi-agent evidence. Record agent identities, hashed inputs and outputs, handoffs, author/reviewer separation, responses, and verification rounds using [references/collaboration-and-review.md](references/collaboration-and-review.md).
 16. Prompt provenance initializes as `pending`. A registered independent reviewer must pass it and a distinct registered captain must approve it through `record_prompt_run.py`; only then may the canonical Markdown request be compiled to its unique hash-bound executable JSON request.
 17. Before every substantive draft, freeze the approved canonical prompt, exact compiled request, complete section-specific input categories, complete figure/citation/review acceptance records, registered writer, versioned legal output path, and registered page budget with `scripts/record_prompt_run.py freeze`. Complete the receipt only after a bound runtime invocation record and registered-template page-count evidence exist. A copied prompt, weakened alternate request, incomplete input manifest, overwritten draft, or post-hoc receipt does not pass.
@@ -47,6 +47,7 @@ subagents and register that constraint before Phase 1.
 21. Register every material contradiction in the official statement. A high-impact ambiguity blocks model acceptance until an evidence-based resolution or explicit multi-scenario contract is recorded; when none exists, record a reviewed-no-conflict attestation.
 22. Bind every core method to a direct selected source, every critical state/constraint/objective input to a valid parameter or explicit assumption, and every critical activity factor through raw source, processing script, derived table, and parameter ID.
 23. After initialization, frozen gates run only from `09-reproducibility/scripts/`. Preserve the immutable toolchain manifest and per-stage execution receipt in every review snapshot so isolated replay never depends on the current skill installation.
+24. Page-budget evidence must bind the exact compiled source hash, actual document-class file and options, rendered PDF, and a separate self-hashed font-settings audit. Preserve total physical `rendered_pages`, but enforce the budget against `section_span.effective_pages`, computed from unique rendered start/end markers with normalized page-top coordinates by the hash-bound workspace-local measurement script. The markers must bound the complete semantic section; splitting architecture or other required content into another section does not reduce its span. Record the observed minimum body, table, and caption sizes; reject the receipt if any is below the registered quality profile. Nonempty `pdffonts` stderr fails unless every line is the registered exact Poppler OpenType/CFF warning, occurs exactly once per `CID Type 0C (OT)` font object, and the audit proves full embedding, Unicode mapping, no Type 3 fonts, and exact equality with the five-file source-font SHA-256 whitelist. Any additional warning fails.
 
 Record collaboration evidence with `scripts/record_collaboration_event.py`; do not hand-edit hashes.
 
@@ -60,10 +61,14 @@ Record collaboration evidence with `scripts/record_collaboration_event.py`; do n
 4. Initialize the workspace only after the profile is known:
 
 ```powershell
-python scripts/init_workspace.py --root <contest-workspace> --questions 4 --english --execution-mode continuous --collaboration-mode multi-agent-required --paper-min-pages 20 --paper-max-pages 25
+python scripts/init_workspace.py --root <contest-workspace> --questions 4 --english --execution-mode continuous --collaboration-mode multi-agent-required --paper-min-pages 20 --paper-max-pages 25 --minimum-body-font-pt 12 --minimum-table-font-pt 12 --minimum-caption-font-pt 12
 ```
 
-Use `--resume` to add missing scaffold files without overwriting work. Use `--force` only for a disposable workspace.
+Use `--resume` only when the workspace already passes the current immutable prompt-contract
+preflight. It performs no write before that preflight. For a verified legacy workspace, read
+[references/workspace-migration.md](references/workspace-migration.md), run
+`migrate_workspace.py --dry-run`, then apply the atomic migration. Migration never inherits a
+legacy prompt approval. Use `--force` only for a disposable workspace.
 5. Copy official statements, attachments, and templates into `01-shared/`; record source URLs, access times, and hashes.
 6. Compile the empty official template before content is written. The bundled template is a drafting fallback, not proof that it is the current official submission template.
 7. Complete `official-ambiguity-register.csv`, including a reviewed-no-conflict attestation when the official inputs are internally consistent.
@@ -96,7 +101,7 @@ Execute:
 2. Register problem files and external data in the manifests with hashes.
 3. Compile the empty official or registered fallback template and record the command, engine, exit status, and PDF path.
 4. Define the global paper skeleton and page budget.
-5. Register the quality profile, including counted pages, literature coverage, model depth, collaboration, review rounds, and visual targets.
+5. Register the quality profile, including counted pages, minimum body/table/caption font sizes, literature coverage, model depth, collaboration, review rounds, and visual targets.
    Register every letter-only official task with `--letter-question qN`; its local figure minimum becomes zero while the full-paper figure target remains binding. All other questions retain at least two figures.
 6. Run `workflow.py check --gate phase-0`, log the checkpoint, and follow the selected execution mode.
 7. Confirm `09-reproducibility/toolchain-manifest.json` binds the workspace-local audit, workflow, prompt, translation, and evidence scripts before freezing any review package.

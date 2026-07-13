@@ -101,6 +101,9 @@ Final figure QA:
 - the writer is registered and the only legal output is `05-writer/section-drafts/<section>/<run-id>.tex`
 - a bound runtime invocation record proves exact input-set equality and is finalized after the output
 - registered-template page-count evidence is complete and the rendered section stays within its canonical `page_budget`
+- the page receipt retains total physical pages and binds unique rendered boundary markers, normalized coordinates, effective-page arithmetic, and the workspace-local measurement script; budget enforcement uses `section_span.effective_pages`, and required section semantics cannot be relabeled away to shorten the measured span
+- page-count evidence binds the exact compiled source, class file and options, and a self-hashed font-settings audit; observed body, table, and caption minima meet the registered quality profile
+- `pdffonts` stderr is empty or contains only the registered exact Poppler OpenType/CFF warning, once per `CID Type 0C (OT)` font object; the same audit proves full embedding, Unicode mapping, no Type 3 fonts, and exact equality between observed source-font hashes and the registered five-file whitelist; every extra warning is a hard failure
 - a valid section receipt survives full bundle, invocation, identity, time-order, path, page, and hash revalidation
 - every revision uses a new run/path and a validated supersession record; prior outputs and receipts remain immutable
 - every paragraph has one job

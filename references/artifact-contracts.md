@@ -9,12 +9,13 @@ Required:
 - `00-admin/contest-profile.md`: all rule fields completed with no unknown mandatory item
 - `00-admin/rules-evidence.md`: authoritative URL or official file for each rule, access date, and local hash when applicable
 - `00-admin/global-paper-skeleton.md`: section purpose and page budget totaling no more than the registered limit
-- `00-admin/quality-profile.json`: counted-page range, literature, model-depth, collaboration, review, and visual minimums
+- `00-admin/quality-profile.json`: counted-page range, minimum body/table/caption font sizes, literature, model-depth, collaboration, review, and visual minimums
 - `05-writer/prompts/prompt-adaptation-manifest.json`: one hash-bound state record initialized pending, independently reviewed, then approved by a distinct captain
 - canonical per-section request schemas and Markdown requests registered during initialization
 - `01-shared/problem/`: official statement and attachments
 - `01-shared/official-ambiguity-register.csv`: every official conflict or a reviewed-no-conflict attestation
 - `09-reproducibility/toolchain-manifest.json` and the complete workspace-local script snapshot
+- for an upgraded legacy workspace, append-only `00-admin/migrations/<migration-id>/` backups and a self-hashed migration receipt
 - `02-captain/reviews/phase0-template-compile.md`: engine, command, exit code, warnings, PDF path, and template provenance
 
 Acceptance:
@@ -47,7 +48,7 @@ Required:
 - `01-shared/style/visual-storyboard.md` and a locked figure style
 - valid pre-invocation writer packages and completion receipts for `problem-analysis` and `assumptions-architecture`
 - complete section-specific writer inputs and figure, citation, input-verification, and review acceptance records
-- registered-template page-count evidence within each section budget
+- schema-version-2 registered-template page-count evidence within each section budget, binding total physical pages plus a hash-bound `section_span` measured from unique rendered boundary markers and normalized page-top coordinates; the gate compares effective pages to the budget while retaining the exact compiled source, class file and options, a schema-version-2 hash-bound font-settings audit, and observed body/table/caption minima at or above the registered contract; any nonempty `pdffonts` stderr is accepted only under the exact registered Poppler OpenType/CFF warning rule, with one warning per CFF font object, full embedding, Unicode mapping, no Type 3 fonts, and an exact five-source-font SHA-256 whitelist match
 - `00-admin/quality-audits/phase-1-execution.json`, binding the workspace-local audit entrypoint, toolchain manifest, project state, command, time, and exit code
 
 Acceptance:

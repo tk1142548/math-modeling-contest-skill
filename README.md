@@ -71,6 +71,9 @@ python scripts/init_workspace.py `
   --collaboration-mode multi-agent-required `
   --paper-min-pages 20 `
   --paper-max-pages 25 `
+  --minimum-body-font-pt 12 `
+  --minimum-table-font-pt 12 `
+  --minimum-caption-font-pt 12 `
   --min-literature 20 `
   --min-primary-literature 14 `
   --min-numbered-figures 15 `
@@ -80,6 +83,11 @@ python scripts/init_workspace.py `
 
 For an official letter-only task such as `q5`, add `--letter-question q5`. Its local figure
 minimum is zero; the global figure target is unchanged.
+
+`--resume` accepts only a workspace already on the current immutable prompt contract. Preview
+and apply a legacy upgrade with `migrate_workspace.py --dry-run` and then
+`migrate_workspace.py`; the migration records append-only backups and resets prompt provenance
+to pending review. See [workspace-migration.md](references/workspace-migration.md).
 
 Then place official files under `01-shared/`, register the contest profile, and run the first gate:
 
@@ -117,6 +125,8 @@ Use $math-modeling-contest interactively for this CUMCM problem. Stop after Phas
 | `SKILL.md` | Binding operating procedure and routing instructions |
 | `references/` | Artifact contracts, provenance rules, quality gates, rubric, prompts, and release policy |
 | `scripts/init_workspace.py` | Non-destructive contest workspace scaffold |
+| `scripts/migrate_workspace.py` | Dry-run, append-only evidence, and atomic legacy contract migration |
+| `scripts/measure_section_span.py` | Hash-bound rendered-marker measurement for effective section-page budgets |
 | `scripts/workflow.py` | Ordered gate checking and state transition control |
 | `scripts/audit_quality_contracts.py` | Literature, collaboration, prompt, review, depth, page, and visual contract audit |
 | `scripts/writer_request_contract.py` | Canonical section request schemas, Markdown requests, and exact executable JSON compilation |
@@ -131,6 +141,16 @@ Use $math-modeling-contest interactively for this CUMCM problem. Stop after Phas
 | `scripts/build_archive.py` | Deterministic verified submission and reproducibility ZIPs |
 | `assets/` | LaTeX drafting assets; third-party license details are in `THIRD_PARTY_NOTICES.md` |
 | `tests/` | Cross-platform contract and regression tests |
+
+Rendered-font evidence is fail-closed. The only admissible nonempty `pdffonts` diagnostic is
+the registered exact Poppler OpenType/CFF warning, once per matching font object, with full
+embedding, Unicode mapping, no Type 3 fonts, and an exact five-file source-font SHA-256
+whitelist match. Any extra warning blocks the receipt.
+
+Section budgets use hash-bound rendered boundary markers, normalized page-top coordinates,
+and `section_span.effective_pages`; total physical `rendered_pages` remains recorded. This
+allows an auditable 1.5-page section spanning two physical pages while rejecting 1.51 pages,
+without permitting required architecture content to be relabeled outside the section.
 
 ## Quality Model
 
@@ -149,7 +169,7 @@ This project provides a workflow, not an award guarantee. Teams remain responsib
 The scripts use the Python standard library. Run the test suite with:
 
 ```powershell
-python -m py_compile scripts/init_workspace.py scripts/workflow.py scripts/workflow_evidence.py scripts/audit_quality_contracts.py scripts/writer_request_contract.py scripts/record_prompt_run.py scripts/translation_contract.py scripts/record_translation_run.py scripts/verify_translation_fidelity.py scripts/record_collaboration_event.py scripts/record_literature_event.py scripts/inspect_pdf.py scripts/audit_workspace.py scripts/build_archive.py assets/plotting/contest_plot_style.py
+python -m py_compile scripts/init_workspace.py scripts/migrate_workspace.py scripts/measure_section_span.py scripts/workflow.py scripts/workflow_evidence.py scripts/audit_quality_contracts.py scripts/writer_request_contract.py scripts/record_prompt_run.py scripts/translation_contract.py scripts/record_translation_run.py scripts/verify_translation_fidelity.py scripts/record_collaboration_event.py scripts/record_literature_event.py scripts/inspect_pdf.py scripts/audit_workspace.py scripts/build_archive.py assets/plotting/contest_plot_style.py
 python -m unittest discover -s tests -v
 ```
 

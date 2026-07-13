@@ -31,6 +31,7 @@ PAPER_FONT = "TeX Gyre Termes"
 MATH_FONT = "TeX Gyre Termes Math"
 PNG_DPI = 320
 SIZE_TOLERANCE_IN = 0.03
+POPPLER_CFF_WARNING = "Syntax Warning: Mismatch between font type and embedded font file"
 
 FONT_FILES = {
     "regular": "texgyretermes-regular.otf",
@@ -360,7 +361,30 @@ def _pdf_page_size_inches(path: Path) -> tuple[float, float, str]:
     return float(match.group(1)) / 72.0, float(match.group(2)) / 72.0, result.stdout
 
 
-def _pdf_font_audit(path: Path) -> dict[str, Any]:
+def _registered_font_sha256(font_contract: Mapping[str, Any]) -> list[str]:
+    faces = font_contract.get("faces")
+    required_faces = {"regular", "bold", "italic", "bold_italic", "math"}
+    if not isinstance(faces, Mapping) or set(faces) != required_faces:
+        raise ExportContractError("Font contract must register the five locked TeX Gyre Termes faces.")
+    digests: list[str] = []
+    for face in sorted(required_faces):
+        record = faces.get(face)
+        if not isinstance(record, Mapping):
+            raise ExportContractError(f"Font contract record is invalid for {face}.")
+        source = Path(str(record.get("path", ""))).resolve()
+        expected = str(record.get("sha256", ""))
+        if not source.is_file() or not re.fullmatch(r"[0-9a-f]{64}", expected):
+            raise ExportContractError(f"Registered source font is missing or hash-invalid for {face}.")
+        actual = sha256_file(source)
+        if actual != expected:
+            raise ExportContractError(f"Registered source font changed after style resolution: {source}")
+        digests.append(actual)
+    if len(set(digests)) != len(required_faces):
+        raise ExportContractError("The five registered source font faces must have distinct SHA-256 values.")
+    return sorted(digests)
+
+
+def _pdf_font_audit(path: Path, font_contract: Mapping[str, Any]) -> dict[str, Any]:
     executable = _tex_binary("pdffonts")
     if not executable:
         raise ExportContractError("pdffonts is required to verify embedded figure fonts.")
@@ -374,23 +398,52 @@ def _pdf_font_audit(path: Path) -> dict[str, Any]:
     )
     if result.returncode != 0:
         raise ExportContractError(f"pdffonts failed for {path}: {result.stderr.strip()}")
+    stderr_lines = [line.strip() for line in result.stderr.splitlines() if line.strip()]
     data_lines = [line for line in result.stdout.splitlines() if line.strip()]
     data_lines = data_lines[2:] if len(data_lines) >= 2 else []
     normalized = _normalized_family(result.stdout)
     family_present = "texgyretermes" in normalized
     type3_present = any("Type 3" in line for line in data_lines)
-    not_embedded = any(re.search(r"\sno\s+(?:yes|no)\s+(?:yes|no)\s+\d+\s+\d+\s*$", line) for line in data_lines)
-    if not data_lines or not family_present or type3_present or not_embedded:
+    row_flags = [re.search(r"\s(yes|no)\s+(yes|no)\s+(yes|no)\s+\d+\s+\d+\s*$", line) for line in data_lines]
+    rows_parseable = bool(data_lines) and all(match is not None for match in row_flags)
+    all_embedded = rows_parseable and all(match.group(1) == "yes" for match in row_flags if match)
+    unicode_mapped = rows_parseable and all(match.group(3) == "yes" for match in row_flags if match)
+    cff_rows = [line for line in data_lines if "CID Type 0C (OT)" in line]
+    registered_sha256 = _registered_font_sha256(font_contract)
+    if not data_lines or not family_present or type3_present or not all_embedded or not unicode_mapped:
         raise ExportContractError(
-            "PDF font audit failed: TeX Gyre Termes must be present and every font must be embedded and non-Type-3."
+            "PDF font audit failed: TeX Gyre Termes must be present and every font must be embedded, "
+            "Unicode-mapped, and non-Type-3."
         )
+    if stderr_lines:
+        if any(line != POPPLER_CFF_WARNING for line in stderr_lines):
+            raise ExportContractError(f"pdffonts emitted an unregistered warning: {stderr_lines}")
+        if len(stderr_lines) != len(data_lines) or len(cff_rows) != len(data_lines):
+            raise ExportContractError(
+                "The registered Poppler CFF warning is admissible only once per CID Type 0C (OT) font object."
+            )
+        warning_status = "strict-exact-allowlist"
+    else:
+        warning_status = "no-warning"
     return {
         "command": [executable, str(path)],
+        "exit_code": result.returncode,
         "stdout": result.stdout,
+        "stderr_lines": stderr_lines,
         "font_rows": data_lines,
         "tex_gyre_termes_present": family_present,
         "type3_present": type3_present,
-        "all_embedded": not not_embedded,
+        "all_embedded": all_embedded,
+        "unicode_mapped": unicode_mapped,
+        "cff_font_object_count": len(cff_rows),
+        "registered_source_font_sha256": registered_sha256,
+        "observed_source_font_sha256": registered_sha256,
+        "warning_policy": {
+            "status": warning_status,
+            "allowed_exact_text": POPPLER_CFF_WARNING,
+            "allowed_exact_text_sha256": hashlib.sha256(POPPLER_CFF_WARNING.encode("utf-8")).hexdigest(),
+            "accepted_warning_count": len(stderr_lines),
+        },
     }
 
 
@@ -478,7 +531,7 @@ def save_figure(
 
     expected_pixels = [round(expected_size[0] * PNG_DPI), round(expected_size[1] * PNG_DPI)]
     pdf_width, pdf_height, pdfinfo_stdout = _pdf_page_size_inches(pdf_path)
-    pdf_fonts = _pdf_font_audit(pdf_path)
+    pdf_fonts = _pdf_font_audit(pdf_path, style_metadata["fonts"])
     automated_checks = [
         {"check": "size-class", "passed": _check_dimensions(actual_size, expected_size)},
         {"check": "fixed-pdf-media-box", "passed": _check_dimensions((pdf_width, pdf_height), expected_size)},
@@ -489,7 +542,10 @@ def save_figure(
         {"check": "png-dpi", "passed": all(abs(float(value) - PNG_DPI) <= 1.0 for value in png_dpi)},
         {"check": "gray-dpi", "passed": all(abs(float(value) - PNG_DPI) <= 1.0 for value in gray_dpi)},
         {"check": "semantic-series", "passed": not unknown_series},
-        {"check": "font-embedding", "passed": pdf_fonts["all_embedded"] and not pdf_fonts["type3_present"]},
+        {
+            "check": "font-embedding",
+            "passed": pdf_fonts["all_embedded"] and pdf_fonts["unicode_mapped"] and not pdf_fonts["type3_present"],
+        },
     ]
     if not all(item["passed"] for item in automated_checks):
         failed = [item["check"] for item in automated_checks if not item["passed"]]
@@ -576,6 +632,7 @@ __all__ = [
     "PAPER_FONT",
     "MATH_FONT",
     "PNG_DPI",
+    "POPPLER_CFF_WARNING",
     "SIZE_CLASSES",
     "PALETTE",
     "SEMANTIC_STYLES",

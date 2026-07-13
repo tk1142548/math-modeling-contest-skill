@@ -9,6 +9,8 @@ contest-workspace/
 │   ├── quality-profile.json
 │   ├── final-paper-metrics.json
 │   ├── project-state.json
+│   ├── contracts/{page-count-evidence.schema.json,font-settings-audit.schema.json}
+│   ├── migrations/<migration-id>/{before/,before-manifest.json,migration-receipt.json}
 │   └── progress-checkpoints.md
 ├── 01-shared/
 │   ├── problem/

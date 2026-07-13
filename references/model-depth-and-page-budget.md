@@ -36,9 +36,14 @@ Register a page budget before modeling and update it after every full-paper revi
 
 Initialization also registers a machine-readable `page_budget` inside every writer request
 schema. Each completion must render the isolated section with the registered template and
-provide hash-bound page-count evidence. The section receipt is refused when the parsed PDF
-page count exceeds that budget; a full-paper target cannot conceal a locally oversized
-section.
+provide hash-bound page-count evidence. The evidence binds the exact compiled source,
+document class/options, class file, and a separate font-settings audit for minimum body,
+table, and caption sizes. It retains the physical PDF page count and binds a marker-based
+`section_span`: unique rendered start/end markers, page numbers, normalized page-top
+coordinates, computed effective pages, and the workspace-local measurement script hash. The
+section receipt is refused when effective pages exceed the budget or any observed size falls
+below the quality profile; a full-paper target cannot conceal a locally oversized or
+undersized-font section, and required semantics cannot be moved outside the markers.
 
 Every page must advance a model, validation, result, or decision. The captain must reject
 thin sections, repeated problem statements, oversized notation tables, and figures that do

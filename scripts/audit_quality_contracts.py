@@ -20,6 +20,8 @@ VERIFICATION_EVENT_KINDS = {
 }
 REQUIRED_TOOLCHAIN_SCRIPTS = {
     "audit_quality_contracts.py",
+    "migrate_workspace.py",
+    "measure_section_span.py",
     "workflow.py",
     "record_prompt_run.py",
     "record_translation_run.py",
@@ -678,8 +680,19 @@ def phase0_contract_checks(profile: dict, questions: int) -> list[dict]:
         and int(visual.get("minimum_numbered_tables", 0) or 0) >= 9
         and int(visual.get("minimum_figure_types", 0) or 0) >= 6
     )
+    try:
+        typography = {
+            "body": float(paper.get("minimum_body_font_pt", 0) or 0),
+            "table": float(paper.get("minimum_table_font_pt", 0) or 0),
+            "caption": float(paper.get("minimum_caption_font_pt", 0) or 0),
+        }
+        typography_valid = min(typography.values()) > 0
+    except (TypeError, ValueError):
+        typography = {"body": 0.0, "table": 0.0, "caption": 0.0}
+        typography_valid = False
     return [
         check("counted-page target registered", minimum >= 20 and maximum >= minimum, f"target={minimum}--{maximum}"),
+        check("minimum paper typography registered", typography_valid, f"minimum_font_pt={typography}"),
         check("quality profile question count agrees", len(writer_sections) >= questions + 5, "writer section receipts cover assumptions-architecture, all questions, and synthesis"),
         check("assumptions and architecture writer section registered", "assumptions-architecture" in writer_sections, "section=assumptions-architecture"),
         check("visual quality-profile schema canonical", schema_clean, f"forbidden_aliases_present={sorted(forbidden_aliases & set(visual))}"),

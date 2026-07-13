@@ -102,10 +102,17 @@ hash, nonce, identity, section, exact accepted-input set, versioned output hash,
 timestamps.
 
 Render the isolated section with the template in its registered page budget. Store
-`05-writer/call-packages/<run-id>/page-count-evidence.json` with schema version 1, status
-`pass`, run and section identifiers, source/template/rendered-PDF artifacts, actual and
-maximum pages, successful render command and exit code, a registered captain or reviewer
-verifier distinct from the writer, timestamp, and canonical `record_hash`.
+`05-writer/call-packages/<run-id>/page-count-evidence.json` with schema version 2 and status
+`pass`. It binds the writer output, registered template, exact compiled source, actual class
+file, document-class name and options, rendered PDF, physical pages, maximum effective pages,
+hash-bound `section_span`, render command, and `font-settings-audit.json`. Place unique rendered
+single-token markers immediately before and after the complete semantic section, then run the
+workspace-local `09-reproducibility/scripts/measure_section_span.py`. Its self-hashed receipt
+binds the PDF, compiled source, normalized page-top coordinates, effective-page arithmetic,
+command, time, and measurement-script hash. The separate self-hashed font audit records the observed
+minimum body, table, and caption sizes, the measurement method, reviewer identity, and time.
+Each observed size must meet the typography contract frozen in the canonical section request
+and the current quality profile.
 
 ```powershell
 python scripts/record_prompt_run.py complete `
@@ -117,9 +124,14 @@ python scripts/record_prompt_run.py complete `
   --page-count-evidence 05-writer/call-packages/q1-actual-01/page-count-evidence.json
 ```
 
-Completion parses the registered PDF page evidence and rejects any section over its canonical
-budget. It also rejects bundle tampering, incomplete inputs, identity/path drift, stale hashes,
-or impossible time order. The receipt is stored at `05-writer/prompt-runs/<run-id>.json`.
+Completion revalidates the physical PDF page count and marker receipt, then rejects any section
+whose effective span exceeds its canonical budget or falls below its registered font minima.
+Moving required architecture or other section content outside the markers is a contract
+violation. A bare TeX string is not typography evidence: the
+compiled-source hash, class artifact/options, and independently hashed font-settings audit must
+agree. Completion also rejects bundle tampering, incomplete inputs, identity/path drift, stale
+hashes, or impossible time order. The receipt is stored at
+`05-writer/prompt-runs/<run-id>.json`.
 
 ## Translation sequence
 

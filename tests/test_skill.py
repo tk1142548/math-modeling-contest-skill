@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,7 @@ SCRIPTS = REPO / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 from translation_contract import section_fidelity
+from migrate_workspace import apply_transaction
 
 
 def run_script(name: str, *args: str) -> subprocess.CompletedProcess[str]:
@@ -35,6 +37,17 @@ def run_script(name: str, *args: str) -> subprocess.CompletedProcess[str]:
 
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def workspace_tree_hash(root: Path) -> tuple[str, tuple[str, ...]]:
+    digest = hashlib.sha256()
+    entries: list[str] = []
+    for path in sorted(root.rglob("*"), key=lambda item: item.relative_to(root).as_posix()):
+        relative = path.relative_to(root).as_posix()
+        marker = f"D:{relative}" if path.is_dir() else f"F:{relative}:{sha256(path)}"
+        entries.append(marker)
+        digest.update((marker + "\n").encode("utf-8"))
+    return digest.hexdigest(), tuple(entries)
 
 
 def write_json(path: Path, payload: dict) -> None:
@@ -68,6 +81,94 @@ def register_agents(root: Path) -> None:
             ],
         },
     )
+
+
+def source_commit_for_test() -> str:
+    result = subprocess.run(
+        ["git", "-C", str(REPO), "rev-parse", "HEAD"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    value = result.stdout.strip().lower()
+    return value if result.returncode == 0 and len(value) == 40 else "1" * 40
+
+
+def make_legacy_workspace(root: Path, *, english: bool = True) -> None:
+    arguments = ["--root", root, "--questions", "1"]
+    if english:
+        arguments.append("--english")
+    initialized = run_script("init_workspace.py", *arguments)
+    if initialized.returncode != 0:
+        raise AssertionError(initialized.stderr)
+    prompt_dir = root / "05-writer/prompts"
+    shutil.copyfile(
+        REPO / "tests/fixtures/legacy-canonical-adaptation-v2.txt",
+        prompt_dir / "canonical-adaptation.txt",
+    )
+    legacy_manifest = {
+        "schema_version": 2,
+        "original": artifact(root, prompt_dir / "original-ai-writing-prompts.txt"),
+        "canonical": artifact(root, prompt_dir / "ai-writing-prompts.txt"),
+        "difference": artifact(root, prompt_dir / "original-to-canonical.diff"),
+        "machine_enforcement_note": artifact(root, prompt_dir / "canonical-adaptation.txt"),
+        "approval_status": "approved",
+        "approved_by_role": "captain",
+        "approved_at": "2026-01-01T00:00:00+00:00",
+        "privacy_scan": {
+            "identity_markers": 0,
+            "email_addresses": 0,
+            "absolute_local_paths": 0,
+            "status": "passed",
+        },
+    }
+    write_json(prompt_dir / "prompt-adaptation-manifest.json", legacy_manifest)
+    write_json(
+        root / "05-writer/requests/section-request-template.json",
+        {"schema_version": 1, "section": "", "request_status": "draft", "request_text": ""},
+    )
+    write_json(
+        root / "05-writer/requests/accepted-input-manifest-template.json",
+        {
+            "schema_version": 1,
+            "section": "",
+            "request_status": "draft",
+            "accepted_inputs": [],
+            "acceptance_records": [],
+        },
+    )
+    write_json(
+        root / "05-writer/requests/q1.request.json",
+        {"schema_version": 1, "section": "q1", "request_status": "legacy-frozen"},
+    )
+    write_json(
+        root / "05-writer/requests/q1.accepted-inputs.json",
+        {"schema_version": 1, "section": "q1", "request_status": "legacy-frozen"},
+    )
+    profile_path = root / "00-admin/quality-profile.json"
+    profile = json.loads(profile_path.read_text(encoding="utf-8"))
+    profile["literature"].pop("minimum_critical_numeric_lineages", None)
+    profile["literature"].pop("require_append_only_verification_events", None)
+    profile["literature"].pop("require_raw_snapshots_for_numeric_critical_sources", None)
+    profile["paper"].pop("minimum_body_font_pt", None)
+    profile["paper"].pop("minimum_table_font_pt", None)
+    profile["paper"].pop("minimum_caption_font_pt", None)
+    profile["visuals"]["minimum_numbered_figures"] = 14
+    write_json(profile_path, profile)
+    depth_path = root / "03-modeler/questions/q1/q1-depth-contract.json"
+    depth = json.loads(depth_path.read_text(encoding="utf-8"))
+    depth.pop("core_methods", None)
+    depth.pop("critical_inputs", None)
+    write_json(depth_path, depth)
+    shutil.rmtree(prompt_dir / "request-schemas")
+    shutil.rmtree(prompt_dir / "requests")
+    (prompt_dir / "request-registry.json").unlink()
+    shutil.rmtree(root / "09-reproducibility")
+    if english:
+        shutil.rmtree(root / "06-translator/receipts")
+        shutil.rmtree(root / "06-translator/section-drafts")
+        write_json(root / "06-translator/requests/translation-request-schema.json", {"schema_version": 1})
+        write_json(root / "06-translator/requests/translation-receipt-schema.json", {"schema_version": 1})
 
 
 def approve_prompt_provenance(root: Path) -> None:
@@ -207,6 +308,12 @@ def complete_prompt(
     accepted_inputs: list[dict] | None = None,
     output_text: str = "\\subsection{Question One} Accepted text with 10 kg.\n",
     page_count: int = 1,
+    body_font_pt: float = 12.0,
+    table_font_pt: float = 12.0,
+    caption_font_pt: float = 12.0,
+    font_warning_lines: list[str] | None = None,
+    font_rows: list[str] | None = None,
+    effective_pages: float | None = None,
 ) -> subprocess.CompletedProcess[str]:
     time.sleep(0.02)
     files["output"].parent.mkdir(parents=True, exist_ok=True)
@@ -232,21 +339,135 @@ def complete_prompt(
         },
     )
     rendered_pdf = root / f"05-writer/call-packages/{run_id}/rendered-section.pdf"
+    compiled_source = root / f"05-writer/call-packages/{run_id}/compiled-section.tex"
+    marker_suffix = re.sub(r"[^A-Za-z0-9]", "", run_id).upper()
+    start_marker = f"SECTIONSTART{marker_suffix}"
+    end_marker = f"SECTIONEND{marker_suffix}"
+    compiled_source.write_text(
+        "\\documentclass{mcmthesis}\n"
+        f"% template-sha256={sha256(files['template'])}\n"
+        f"% section-sha256={sha256(files['output'])}\n"
+        f"\\texttt{{{start_marker}}}\n"
+        f"\\texttt{{{end_marker}}}\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    class_file = files["template"].with_name("mcmthesis.cls")
+    document_class = {"name": "mcmthesis", "options": []}
+    observed_fonts = {
+        "body": body_font_pt,
+        "table": table_font_pt,
+        "caption": caption_font_pt,
+    }
+    locked_faces = ["regular", "bold", "italic", "bold_italic", "math"]
+    font_source_dir = root / f"05-writer/call-packages/{run_id}/font-sources"
+    font_source_dir.mkdir(parents=True, exist_ok=True)
+    registered_source_fonts = []
+    for face in locked_faces:
+        source_font = font_source_dir / f"texgyretermes-{face}.otf"
+        source_font.write_bytes(f"fixture TeX Gyre Termes source face: {face}\n".encode("utf-8"))
+        registered_source_fonts.append({"face": face, **artifact(root, source_font)})
+    warning_text = "Syntax Warning: Mismatch between font type and embedded font file"
+    warning_lines = list(font_warning_lines or [])
+    inventory_rows = list(font_rows or [
+        "ABCDEE+TeXGyreTermes-Regular CID Type 0C (OT) Identity-H yes yes yes 10 0"
+    ])
+    cff_count = sum("CID Type 0C (OT)" in row for row in inventory_rows)
+    font_audit_path = root / f"05-writer/call-packages/{run_id}/font-settings-audit.json"
+    font_audit = {
+        "schema_version": 2,
+        "status": "pass",
+        "run_id": run_id,
+        "section": section,
+        "compiled_source": artifact(root, compiled_source),
+        "template": artifact(root, files["template"]),
+        "class_file": artifact(root, class_file),
+        "document_class": document_class,
+        "minimum_observed_font_pt": observed_fonts,
+        "measurement_method": "fixture compile-log and rendered-font metrics inspection",
+        "font_tool_audit": {
+            "tool": "pdffonts",
+            "exit_code": 0,
+            "stderr_lines": warning_lines,
+            "warning_policy": {
+                "status": "strict-exact-allowlist" if warning_lines else "no-warning",
+                "allowed_exact_text": warning_text,
+                "allowed_exact_text_sha256": hashlib.sha256(warning_text.encode("utf-8")).hexdigest(),
+                "accepted_warning_count": len(warning_lines),
+                "policy_source": artifact(root, root / "01-shared/style/contest_plot_style.py"),
+            },
+            "font_rows": inventory_rows,
+            "all_embedded": True,
+            "type3_present": False,
+            "unicode_mapped": True,
+            "cff_font_object_count": cff_count,
+            "registered_source_fonts": registered_source_fonts,
+            "observed_source_font_sha256": [item["sha256"] for item in registered_source_fonts],
+        },
+        "audited_by_agent_id": "captain-a",
+        "audited_by_role": "captain",
+        "audited_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+    }
+    font_audit["record_hash"] = canonical_hash(font_audit)
+    write_json(font_audit_path, font_audit)
     page_objects = b"\n".join(
         f"{index + 1} 0 obj << /Type /Page >> endobj".encode("ascii") for index in range(page_count)
     )
     rendered_pdf.write_bytes(b"%PDF-1.4\n" + page_objects + b"\n%%EOF\n")
+    measured_pages = float(page_count if effective_pages is None else effective_pages)
+    whole_pages = int(measured_pages)
+    if measured_pages == whole_pages:
+        end_page = whole_pages
+        end_y = 1.0
+    else:
+        end_page = whole_pages + 1
+        end_y = measured_pages - whole_pages
+    span_start = {"page": 1, "y_from_top_normalized": 0.0}
+    span_end = {"page": end_page, "y_from_top_normalized": end_y}
+    span_receipt_path = root / f"05-writer/call-packages/{run_id}/section-span-measurement.json"
+    span_receipt = {
+        "schema_version": 1,
+        "status": "pass",
+        "rendered_pdf": artifact(root, rendered_pdf),
+        "compiled_source": artifact(root, compiled_source),
+        "measurement_script": artifact(root, root / "09-reproducibility/scripts/measure_section_span.py"),
+        "coordinate_system": "page-top-normalized-0-to-1",
+        "start_marker": start_marker,
+        "end_marker": end_marker,
+        "start": span_start,
+        "end": span_end,
+        "effective_pages": measured_pages,
+        "measurement_command": "pdftotext -bbox-layout rendered-section.pdf section-span-bbox.html",
+        "exit_code": 0,
+        "measured_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+    }
+    span_receipt["record_hash"] = canonical_hash(span_receipt)
+    write_json(span_receipt_path, span_receipt)
     page_evidence = root / f"05-writer/call-packages/{run_id}/page-count-evidence.json"
     contract = bundle["section_contract"]
     evidence_payload = {
-        "schema_version": 1,
+        "schema_version": 2,
         "status": "pass",
         "run_id": run_id,
         "section": section,
         "source": output_artifact,
         "template": artifact(root, files["template"]),
+        "compiled_source": artifact(root, compiled_source),
+        "class_file": artifact(root, class_file),
+        "document_class": document_class,
+        "minimum_observed_font_pt": observed_fonts,
+        "font_settings_audit": artifact(root, font_audit_path),
         "rendered_pdf": artifact(root, rendered_pdf),
         "rendered_pages": page_count,
+        "section_span": {
+            "coordinate_system": "page-top-normalized-0-to-1",
+            "start_marker": start_marker,
+            "end_marker": end_marker,
+            "start": span_start,
+            "end": span_end,
+            "effective_pages": measured_pages,
+            "measurement_receipt": artifact(root, span_receipt_path),
+        },
         "maximum_pages": contract["page_budget"]["maximum_pages"],
         "render_command": "fixture-render --registered-template",
         "exit_code": 0,
@@ -348,11 +569,13 @@ class SkillTests(unittest.TestCase):
             "references/contest-rubric.md",
             "references/evidence-provenance.md",
             "references/quality-gates.md",
+            "references/workspace-migration.md",
             "references/collaboration-and-review.md",
             "references/literature-workflow.md",
             "references/model-depth-and-page-budget.md",
             "references/visual-storytelling.md",
             "scripts/workflow.py",
+            "scripts/migrate_workspace.py",
             "scripts/audit_workspace.py",
             "scripts/audit_quality_contracts.py",
             "scripts/record_prompt_run.py",
@@ -376,6 +599,9 @@ class SkillTests(unittest.TestCase):
             "references/literature-verification-event-schema.json",
             "references/literature-verification-correction-schema.json",
             "references/bibliography-compile-receipt-schema.json",
+            "references/page-count-evidence-schema.json",
+            "references/font-settings-audit-schema.json",
+            "tests/fixtures/legacy-canonical-adaptation-v2.txt",
         ):
             self.assertTrue((REPO / relative).is_file(), relative)
 
@@ -466,6 +692,9 @@ class SkillTests(unittest.TestCase):
             profile = json.loads((root / "00-admin/quality-profile.json").read_text(encoding="utf-8"))
             self.assertEqual(profile["paper"]["minimum_counted_pages"], 20)
             self.assertEqual(profile["paper"]["maximum_counted_pages"], 25)
+            self.assertEqual(profile["paper"]["minimum_body_font_pt"], 12.0)
+            self.assertEqual(profile["paper"]["minimum_table_font_pt"], 12.0)
+            self.assertEqual(profile["paper"]["minimum_caption_font_pt"], 12.0)
             self.assertEqual(profile["collaboration"]["mode"], "multi-agent-required")
             self.assertIn("assumptions-architecture", profile["writer"]["required_sections"])
             self.assertEqual(profile["visuals"]["per_question_minimum"], {"q1": 2, "q2": 2})
@@ -475,6 +704,8 @@ class SkillTests(unittest.TestCase):
             self.assertTrue((root / "01-shared/literature/verification-event.schema.json").is_file())
             self.assertTrue((root / "01-shared/literature/verification-correction.schema.json").is_file())
             self.assertTrue((root / "02-captain/reviews/bibliography-template-compile.schema.json").is_file())
+            self.assertTrue((root / "00-admin/contracts/page-count-evidence.schema.json").is_file())
+            self.assertTrue((root / "00-admin/contracts/font-settings-audit.schema.json").is_file())
             self.assertTrue((root / "05-writer/prompts/original-ai-writing-prompts.txt").is_file())
             self.assertTrue((root / "05-writer/prompts/ai-writing-prompts.txt").is_file())
             self.assertTrue((root / "05-writer/prompts/prompt-adaptation-manifest.json").is_file())
@@ -505,6 +736,142 @@ class SkillTests(unittest.TestCase):
             resumed = run_script("init_workspace.py", "--root", root, "--questions", "2", "--english", "--resume")
             self.assertEqual(resumed.returncode, 0, resumed.stderr)
             self.assertEqual(sentinel.read_text(encoding="utf-8"), "preserve")
+
+    def test_resume_legacy_prompt_contract_fails_before_any_workspace_write(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            make_legacy_workspace(root)
+            before_hash, before_entries = workspace_tree_hash(root)
+            resumed = run_script(
+                "init_workspace.py", "--root", root, "--questions", "1", "--english", "--resume"
+            )
+            self.assertNotEqual(resumed.returncode, 0)
+            self.assertIn("migrate_workspace.py", resumed.stderr)
+            after_hash, after_entries = workspace_tree_hash(root)
+            self.assertEqual(after_hash, before_hash)
+            self.assertEqual(after_entries, before_entries)
+            self.assertFalse((root / "09-reproducibility").exists())
+
+    def test_verified_legacy_workspace_migrates_pending_and_reruns_idempotently(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            make_legacy_workspace(root)
+            source_commit = source_commit_for_test()
+            before_hash, before_entries = workspace_tree_hash(root)
+            dry_run = run_script(
+                "migrate_workspace.py", "--root", root, "--dry-run", "--source-commit", source_commit
+            )
+            self.assertEqual(dry_run.returncode, 0, dry_run.stderr)
+            self.assertEqual(json.loads(dry_run.stdout)["status"], "planned")
+            self.assertEqual(workspace_tree_hash(root), (before_hash, before_entries))
+            migrated = run_script(
+                "migrate_workspace.py", "--root", root, "--source-commit", source_commit
+            )
+            self.assertEqual(migrated.returncode, 0, migrated.stderr)
+            result = json.loads(migrated.stdout)
+            self.assertEqual(result["status"], "complete")
+            manifest = json.loads(
+                (root / "05-writer/prompts/prompt-adaptation-manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(manifest["schema_version"], 3)
+            self.assertEqual(manifest["approval_status"], "pending")
+            self.assertIsNone(manifest["independent_review"])
+            self.assertIsNone(manifest["captain_approval"])
+            self.assertEqual(
+                sha256(root / "05-writer/prompts/canonical-adaptation.txt"),
+                sha256(REPO / "references/writer-prompts/canonical-adaptation.txt"),
+            )
+            self.assertFalse((root / "05-writer/requests/q1.request.json").exists())
+            self.assertFalse((root / "05-writer/requests/q1.accepted-inputs.json").exists())
+            self.assertTrue((root / "05-writer/prompts/request-registry.json").is_file())
+            self.assertTrue((root / "05-writer/prompts/request-schemas/q1.schema.json").is_file())
+            self.assertTrue((root / "06-translator/receipts").is_dir())
+            self.assertTrue((root / "06-translator/section-drafts").is_dir())
+            self.assertTrue((root / "09-reproducibility/toolchain-manifest.json").is_file())
+            profile = json.loads((root / "00-admin/quality-profile.json").read_text(encoding="utf-8"))
+            self.assertGreaterEqual(profile["visuals"]["minimum_numbered_figures"], 15)
+            self.assertTrue(profile["literature"]["require_append_only_verification_events"])
+            self.assertEqual(profile["paper"]["minimum_body_font_pt"], 12.0)
+            depth = json.loads(
+                (root / "03-modeler/questions/q1/q1-depth-contract.json").read_text(encoding="utf-8")
+            )
+            self.assertIn("core_methods", depth)
+            self.assertIn("critical_inputs", depth)
+            receipt = json.loads((root / result["receipt"]).read_text(encoding="utf-8"))
+            self.assertEqual(receipt["source_commit"], source_commit)
+            self.assertEqual(receipt["exit_code"], 0)
+            self.assertTrue(receipt["changes"])
+            self.assertTrue(all("before_sha256" in item and "after_sha256" in item for item in receipt["changes"]))
+            backup_manifest = json.loads(
+                (root / receipt["backup_manifest"]["path"]).read_text(encoding="utf-8")
+            )
+            backed_up = {item["path"] for item in backup_manifest["entries"]}
+            self.assertIn("05-writer/prompts/canonical-adaptation.txt", backed_up)
+            self.assertIn("05-writer/prompts/prompt-adaptation-manifest.json", backed_up)
+            self.assertIn("00-admin/quality-profile.json", backed_up)
+            self.assertIn("05-writer/requests/section-request-template.json", backed_up)
+            self.assertIn("05-writer/requests/q1.request.json", backed_up)
+            migrated_tree = workspace_tree_hash(root)
+            rerun = run_script(
+                "migrate_workspace.py", "--root", root, "--source-commit", source_commit
+            )
+            self.assertEqual(rerun.returncode, 0, rerun.stderr)
+            self.assertEqual(json.loads(rerun.stdout)["status"], "already-applied")
+            self.assertEqual(workspace_tree_hash(root), migrated_tree)
+            register_agents(root)
+            frozen = run_script(
+                "record_prompt_run.py", "freeze", "--root", root,
+                "--run-id", "pending-run", "--section", "q1", "--writer-agent-id", "writer-a",
+                "--request-file", "05-writer/requests/q1.request.json",
+                "--accepted-input-manifest", "05-writer/requests/q1.accepted-inputs.json",
+                "--output-file", "05-writer/section-drafts/q1/pending-run.tex",
+            )
+            self.assertNotEqual(frozen.returncode, 0)
+            self.assertIn("not approved", frozen.stderr)
+
+    def test_migration_rejects_tamper_without_partial_writes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            make_legacy_workspace(root)
+            canonical = root / "05-writer/prompts/ai-writing-prompts.txt"
+            canonical.write_bytes(canonical.read_bytes() + b"\ntampered\n")
+            before = workspace_tree_hash(root)
+            migrated = run_script(
+                "migrate_workspace.py", "--root", root,
+                "--source-commit", source_commit_for_test(),
+            )
+            self.assertNotEqual(migrated.returncode, 0)
+            self.assertIn("tampered", migrated.stderr)
+            self.assertEqual(workspace_tree_hash(root), before)
+            self.assertFalse((root / "00-admin/migrations").exists())
+            self.assertFalse((root / "09-reproducibility").exists())
+
+    def test_migration_transaction_restores_replacements_deletions_and_directories(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            root.mkdir()
+            (root / "existing-a.txt").write_text("old-a", encoding="utf-8")
+            (root / "existing-b.txt").write_text("old-b", encoding="utf-8")
+            (root / "retire.txt").write_text("preserve-on-rollback", encoding="utf-8")
+            before = workspace_tree_hash(root)
+
+            def reject_post_validation() -> None:
+                raise ValueError("injected post-validation failure")
+
+            with self.assertRaisesRegex(ValueError, "injected post-validation failure"):
+                apply_transaction(
+                    root,
+                    {
+                        "existing-a.txt": b"new-a",
+                        "nested/new.txt": b"new-file",
+                        "existing-b.txt": b"new-b",
+                    },
+                    {"retire.txt"},
+                    {"nested", "new-empty-directory"},
+                    "existing-b.txt",
+                    reject_post_validation,
+                )
+            self.assertEqual(workspace_tree_hash(root), before)
 
     def test_workflow_enforces_phase_order(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1172,6 +1539,132 @@ class SkillTests(unittest.TestCase):
             )
             self.assertNotEqual(overflow.returncode, 0)
             self.assertIn("exceeds its 1-page budget", overflow.stderr)
+
+    def test_section_span_allows_two_physical_pages_at_one_point_five_and_rejects_one_point_five_one(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            self.assertEqual(run_script("init_workspace.py", "--root", root, "--questions", "1").returncode, 0)
+            files = prepare_prompt_inputs(root, section="assumptions-architecture")
+            accepted_bundle = freeze_prompt(
+                root,
+                files,
+                section="assumptions-architecture",
+                run_id="architecture-span-150",
+            )
+            accepted = complete_prompt(
+                root,
+                files,
+                accepted_bundle,
+                section="assumptions-architecture",
+                run_id="architecture-span-150",
+                page_count=2,
+                effective_pages=1.5,
+            )
+            self.assertEqual(accepted.returncode, 0, accepted.stderr)
+            page_evidence = json.loads(
+                (root / "05-writer/call-packages/architecture-span-150/page-count-evidence.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            self.assertEqual(page_evidence["rendered_pages"], 2)
+            self.assertEqual(page_evidence["section_span"]["effective_pages"], 1.5)
+            rejected_bundle = freeze_prompt(
+                root,
+                files,
+                section="assumptions-architecture",
+                run_id="architecture-span-151",
+            )
+            rejected = complete_prompt(
+                root,
+                files,
+                rejected_bundle,
+                section="assumptions-architecture",
+                run_id="architecture-span-151",
+                page_count=2,
+                effective_pages=1.51,
+            )
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn("1.51 effective pages", rejected.stderr)
+
+    def test_render_evidence_rejects_ten_point_and_accepts_registered_twelve_point(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            initialized = run_script(
+                "init_workspace.py", "--root", root, "--questions", "1",
+                "--minimum-body-font-pt", "12",
+                "--minimum-table-font-pt", "12",
+                "--minimum-caption-font-pt", "12",
+            )
+            self.assertEqual(initialized.returncode, 0, initialized.stderr)
+            profile = json.loads((root / "00-admin/quality-profile.json").read_text(encoding="utf-8"))
+            self.assertEqual(profile["paper"]["minimum_body_font_pt"], 12.0)
+            files = prepare_prompt_inputs(root)
+            ten_point_bundle = freeze_prompt(root, files, run_id="font-10pt")
+            self.assertEqual(
+                ten_point_bundle["section_contract"]["page_budget"]["typography"]["minimum_body_font_pt"],
+                12.0,
+            )
+            rejected = complete_prompt(
+                root,
+                files,
+                ten_point_bundle,
+                run_id="font-10pt",
+                body_font_pt=10.0,
+                table_font_pt=10.0,
+                caption_font_pt=10.0,
+            )
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn("below the registered minimum", rejected.stderr)
+            twelve_point_bundle = freeze_prompt(root, files, run_id="font-12pt")
+            accepted = complete_prompt(
+                root,
+                files,
+                twelve_point_bundle,
+                run_id="font-12pt",
+                body_font_pt=12.0,
+                table_font_pt=12.0,
+                caption_font_pt=12.0,
+            )
+            self.assertEqual(accepted.returncode, 0, accepted.stderr)
+            page_evidence = json.loads(
+                (root / "05-writer/call-packages/font-12pt/page-count-evidence.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(page_evidence["schema_version"], 2)
+            self.assertEqual(page_evidence["document_class"], {"name": "mcmthesis", "options": []})
+            self.assertTrue(page_evidence["compiled_source"]["sha256"])
+            self.assertTrue(page_evidence["font_settings_audit"]["sha256"])
+
+    def test_font_warning_requires_exact_cff_allowlist_and_rejects_any_extra_warning(self) -> None:
+        warning = "Syntax Warning: Mismatch between font type and embedded font file"
+        rows = [
+            "ABCDEE+TeXGyreTermes-Regular CID Type 0C (OT) Identity-H yes yes yes 10 0",
+            "FGHIJJ+TeXGyreTermes-Bold CID Type 0C (OT) Identity-H yes yes yes 11 0",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            self.assertEqual(run_script("init_workspace.py", "--root", root, "--questions", "1").returncode, 0)
+            files = prepare_prompt_inputs(root)
+            accepted_bundle = freeze_prompt(root, files, run_id="font-warning-exact")
+            accepted = complete_prompt(
+                root,
+                files,
+                accepted_bundle,
+                run_id="font-warning-exact",
+                font_warning_lines=[warning, warning],
+                font_rows=rows,
+            )
+            self.assertEqual(accepted.returncode, 0, accepted.stderr)
+            rejected_bundle = freeze_prompt(root, files, run_id="font-warning-extra")
+            rejected = complete_prompt(
+                root,
+                files,
+                rejected_bundle,
+                run_id="font-warning-extra",
+                font_warning_lines=[warning, "Syntax Warning: unrelated extra diagnostic"],
+                font_rows=rows,
+            )
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn("unregistered warning", rejected.stderr)
 
     def test_final_page_target_is_machine_checked(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

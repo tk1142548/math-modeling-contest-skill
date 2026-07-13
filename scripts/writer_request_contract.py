@@ -10,6 +10,19 @@ from workflow_evidence import artifact, canonical_hash, load_json, sha256, works
 REGISTRY_PATH = "05-writer/prompts/request-registry.json"
 
 
+def registered_typography(root: Path) -> dict[str, float]:
+    profile = load_json(root / "00-admin" / "quality-profile.json")
+    paper = profile.get("paper", {}) if isinstance(profile, dict) else {}
+    values = {
+        "minimum_body_font_pt": float(paper.get("minimum_body_font_pt", 0) or 0),
+        "minimum_table_font_pt": float(paper.get("minimum_table_font_pt", 0) or 0),
+        "minimum_caption_font_pt": float(paper.get("minimum_caption_font_pt", 0) or 0),
+    }
+    if min(values.values()) <= 0:
+        raise ValueError("Quality profile lacks positive body, table, and caption font minimums.")
+    return values
+
+
 def request_markdown_path(section: str) -> str:
     return f"05-writer/prompts/requests/{section}.request.md"
 
@@ -222,8 +235,10 @@ def register_request_files(root: Path, sections: list[str], question_count: int,
     schema_dir.mkdir(parents=True, exist_ok=True)
     markdown_dir.mkdir(parents=True, exist_ok=True)
     registry_sections: dict[str, Any] = {}
+    typography = registered_typography(root)
     for section in sections:
         contract = build_section_contract(section, question_count, letter_questions)
+        contract["page_budget"]["typography"] = typography
         schema_path = root / request_schema_path(section)
         markdown_path = root / request_markdown_path(section)
         if overwrite or not schema_path.exists():

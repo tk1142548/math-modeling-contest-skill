@@ -43,6 +43,7 @@
 - [ ] Run captain review on computation and results.
 - [ ] Run figure QA for font, palette, legend, labels, grayscale, caption claim, and final-width legibility.
 - [ ] Compile and freeze the canonical prompt/request, exact section inputs, complete acceptance records, versioned output, and page budget before drafting.
+- [ ] Complete schema-version-2 page evidence with total physical pages, a hash-bound marker-based effective section span, the compiled-source hash, actual class file/options, and a schema-version-2 self-hashed body/table/caption font audit at or above the registered minima. Record `pdffonts` stderr explicitly; permit only the registered exact OpenType/CFF warning under its object-count, embedding, Unicode, non-Type-3, and five-file source-hash conditions.
 - [ ] Complete the bound invocation with registered-template page evidence; revisions use a new run and valid supersession chain before insertion into the global skeleton.
 - [ ] Complete at least two independent reviewer rounds and close every blocker and major defect.
 - [ ] Run captain review on claim-result consistency, figures, units, citations, dependencies, and page budget.

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timedelta, timezone
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -36,6 +37,8 @@ from writer_request_contract import (
 CANONICAL_PROMPT = "05-writer/prompts/ai-writing-prompts.txt"
 PROMPT_PROVENANCE = "05-writer/prompts/prompt-adaptation-manifest.json"
 FUTURE_TOLERANCE = timedelta(minutes=5)
+POPPLER_CFF_WARNING = "Syntax Warning: Mismatch between font type and embedded font file"
+FONT_SOURCE_FACES = {"regular", "bold", "italic", "bold_italic", "math"}
 
 
 def prompt_subject(manifest: dict[str, Any]) -> dict[str, Any]:
@@ -549,6 +552,159 @@ def page_evidence_path(root: Path, run_id: str) -> Path:
     return root / "05-writer" / "call-packages" / run_id / "page-count-evidence.json"
 
 
+def font_settings_audit_path(root: Path, run_id: str) -> Path:
+    return root / "05-writer" / "call-packages" / run_id / "font-settings-audit.json"
+
+
+def section_span_receipt_path(root: Path, run_id: str) -> Path:
+    return root / "05-writer" / "call-packages" / run_id / "section-span-measurement.json"
+
+
+def validate_section_span(
+    root: Path,
+    evidence: dict[str, Any],
+    compiled_source_path: Path,
+    rendered_pages: int,
+) -> tuple[float, Path, datetime]:
+    span = evidence.get("section_span")
+    if not isinstance(span, dict) or span.get("coordinate_system") != "page-top-normalized-0-to-1":
+        raise ValueError("Page-count evidence lacks a normalized section-span measurement.")
+    start = span.get("start")
+    end = span.get("end")
+    if not isinstance(start, dict) or not isinstance(end, dict):
+        raise ValueError("Section-span boundary coordinates are missing.")
+    try:
+        start_page = int(start.get("page", 0))
+        end_page = int(end.get("page", 0))
+        start_y = float(start.get("y_from_top_normalized", -1))
+        end_y = float(end.get("y_from_top_normalized", -1))
+        effective_pages = float(span.get("effective_pages", 0))
+    except (TypeError, ValueError) as error:
+        raise ValueError("Section-span page and normalized-y coordinates must be numeric.") from error
+    if not (1 <= start_page <= end_page <= rendered_pages and 0 <= start_y <= 1 and 0 <= end_y <= 1):
+        raise ValueError("Section-span coordinates lie outside the rendered PDF.")
+    computed_pages = (end_page - start_page) + end_y - start_y
+    if computed_pages <= 0 or abs(effective_pages - computed_pages) > 1e-9:
+        raise ValueError("Section-span effective_pages differs from its boundary coordinates.")
+    start_marker = str(span.get("start_marker", ""))
+    end_marker = str(span.get("end_marker", ""))
+    if (
+        not start_marker
+        or not end_marker
+        or start_marker == end_marker
+        or any(character.isspace() for character in start_marker + end_marker)
+    ):
+        raise ValueError("Section-span markers must be distinct nonempty single tokens.")
+    compiled_text = compiled_source_path.read_text(encoding="utf-8")
+    if compiled_text.count(start_marker) != 1 or compiled_text.count(end_marker) != 1:
+        raise ValueError("Each section-span marker must occur exactly once in the bound compiled source.")
+    receipt_item = span.get("measurement_receipt")
+    if not artifact_valid(root, receipt_item):
+        raise ValueError("Section-span measurement receipt is missing or hash-invalid.")
+    receipt_path, _ = workspace_path(root, str(receipt_item["path"]))
+    run_id = str(evidence.get("run_id", ""))
+    if receipt_path.resolve() != section_span_receipt_path(root, run_id).resolve():
+        raise ValueError("Section-span measurement receipt must use the canonical call-package path.")
+    receipt = load_json(receipt_path)
+    if not (
+        receipt.get("schema_version") == 1
+        and receipt.get("status") == "pass"
+        and receipt.get("rendered_pdf") == evidence.get("rendered_pdf")
+        and receipt.get("compiled_source") == evidence.get("compiled_source")
+        and receipt.get("coordinate_system") == span.get("coordinate_system")
+        and receipt.get("start_marker") == start_marker
+        and receipt.get("end_marker") == end_marker
+        and receipt.get("start") == start
+        and receipt.get("end") == end
+        and abs(float(receipt.get("effective_pages", 0)) - effective_pages) <= 1e-9
+        and str(receipt.get("measurement_command", "")).strip()
+        and int(receipt.get("exit_code", -1)) == 0
+        and receipt.get("record_hash") == canonical_hash(receipt, omit=("record_hash",))
+    ):
+        raise ValueError("Section-span measurement receipt is inconsistent with page-count evidence.")
+    script_item = receipt.get("measurement_script")
+    if not artifact_valid(root, script_item):
+        raise ValueError("Section-span measurement script is missing or hash-invalid.")
+    _, script_relative = workspace_path(root, str(script_item["path"]))
+    if script_relative != "09-reproducibility/scripts/measure_section_span.py":
+        raise ValueError("Section spans must be measured by the workspace-local registered toolchain script.")
+    return effective_pages, receipt_path, parse_utc(str(receipt.get("measured_at", "")))
+
+
+def validate_font_tool_audit(root: Path, payload: object) -> None:
+    if not isinstance(payload, dict):
+        raise ValueError("Font-settings audit lacks the required pdffonts evidence.")
+    if payload.get("tool") != "pdffonts" or int(payload.get("exit_code", -1)) != 0:
+        raise ValueError("Font tool audit must bind a successful pdffonts execution.")
+    stderr_lines = payload.get("stderr_lines")
+    font_rows = payload.get("font_rows")
+    if not (
+        isinstance(stderr_lines, list)
+        and all(isinstance(line, str) and line.strip() == line and line for line in stderr_lines)
+        and isinstance(font_rows, list)
+        and font_rows
+        and all(isinstance(row, str) and row.strip() for row in font_rows)
+    ):
+        raise ValueError("pdffonts stderr lines or font inventory rows are invalid.")
+    row_flags = [re.search(r"\s(yes|no)\s+(yes|no)\s+(yes|no)\s+\d+\s+\d+\s*$", row) for row in font_rows]
+    if not all(match is not None for match in row_flags):
+        raise ValueError("pdffonts inventory rows cannot be parsed for emb/sub/uni fields.")
+    all_embedded = all(match.group(1) == "yes" for match in row_flags if match)
+    unicode_mapped = all(match.group(3) == "yes" for match in row_flags if match)
+    type3_present = any("Type 3" in row for row in font_rows)
+    cff_count = sum("CID Type 0C (OT)" in row for row in font_rows)
+    if not (
+        payload.get("all_embedded") is all_embedded
+        and payload.get("unicode_mapped") is unicode_mapped
+        and payload.get("type3_present") is type3_present
+        and int(payload.get("cff_font_object_count", -1)) == cff_count
+        and all_embedded
+        and unicode_mapped
+        and not type3_present
+    ):
+        raise ValueError("Rendered PDF fonts must be fully embedded, Unicode-mapped, and non-Type-3.")
+    warning_policy = payload.get("warning_policy")
+    if not isinstance(warning_policy, dict):
+        raise ValueError("pdffonts warning policy is missing.")
+    expected_warning_hash = hashlib.sha256(POPPLER_CFF_WARNING.encode("utf-8")).hexdigest()
+    if not (
+        warning_policy.get("allowed_exact_text") == POPPLER_CFF_WARNING
+        and warning_policy.get("allowed_exact_text_sha256") == expected_warning_hash
+        and int(warning_policy.get("accepted_warning_count", -1)) == len(stderr_lines)
+        and artifact_valid(root, warning_policy.get("policy_source"))
+    ):
+        raise ValueError("pdffonts warning policy is not bound to the registered exact-text rule.")
+    policy_path, policy_relative = workspace_path(root, str(warning_policy["policy_source"]["path"]))
+    if policy_relative != "01-shared/style/contest_plot_style.py" or POPPLER_CFF_WARNING not in policy_path.read_text(
+        encoding="utf-8"
+    ):
+        raise ValueError("pdffonts warning policy source is not the registered workspace-local style module.")
+    if stderr_lines:
+        if warning_policy.get("status") != "strict-exact-allowlist":
+            raise ValueError("Nonempty pdffonts stderr requires the strict exact allowlist status.")
+        if any(line != POPPLER_CFF_WARNING for line in stderr_lines):
+            raise ValueError("pdffonts emitted an unregistered warning; extra warnings are prohibited.")
+        if len(stderr_lines) != len(font_rows) or cff_count != len(font_rows):
+            raise ValueError("The controlled CFF warning must occur exactly once per CID Type 0C (OT) font object.")
+    elif warning_policy.get("status") != "no-warning":
+        raise ValueError("Empty pdffonts stderr must be recorded with no-warning status.")
+    registered = payload.get("registered_source_fonts")
+    if not isinstance(registered, list) or len(registered) != len(FONT_SOURCE_FACES):
+        raise ValueError("Font audit must bind the five registered source font files.")
+    faces = {str(item.get("face", "")) for item in registered if isinstance(item, dict)}
+    if faces != FONT_SOURCE_FACES or any(not artifact_valid(root, item) for item in registered):
+        raise ValueError("Registered source font whitelist is incomplete or hash-invalid.")
+    registered_sha256 = sorted(str(item["sha256"]) for item in registered)
+    observed_sha256 = payload.get("observed_source_font_sha256")
+    if (
+        len(set(registered_sha256)) != len(FONT_SOURCE_FACES)
+        or not isinstance(observed_sha256, list)
+        or sorted(observed_sha256) != registered_sha256
+        or len(observed_sha256) != len(set(observed_sha256))
+    ):
+        raise ValueError("Observed source font SHA-256 set differs from the registered five-font whitelist.")
+
+
 def validate_page_count_evidence(
     root: Path,
     bundle: dict[str, Any],
@@ -559,7 +715,7 @@ def validate_page_count_evidence(
     if evidence_path.resolve() != page_evidence_path(root, run_id).resolve():
         raise ValueError("Page-count evidence must be stored inside the immutable call-package directory.")
     evidence = load_json(evidence_path)
-    if evidence.get("schema_version") != 1 or evidence.get("status") != "pass":
+    if evidence.get("schema_version") != 2 or evidence.get("status") != "pass":
         raise ValueError("Page-count evidence schema or status is invalid.")
     if evidence.get("record_hash") != canonical_hash(evidence, omit=("record_hash",)):
         raise ValueError("Page-count evidence record hash is invalid.")
@@ -571,6 +727,70 @@ def validate_page_count_evidence(
     template_path = str(page_budget.get("template_path", ""))
     if evidence.get("template", {}).get("path") != template_path or not artifact_valid(root, evidence.get("template")):
         raise ValueError("Page-count evidence does not bind the registered rendering template.")
+    if not artifact_valid(root, evidence.get("compiled_source")):
+        raise ValueError("Page-count evidence does not bind the exact compiled source artifact.")
+    compiled_source_path, _ = workspace_path(root, str(evidence["compiled_source"]["path"]))
+    if not artifact_valid(root, evidence.get("class_file")):
+        raise ValueError("Page-count evidence does not bind the actual document-class file.")
+    document_class = evidence.get("document_class")
+    if not (
+        isinstance(document_class, dict)
+        and str(document_class.get("name", "")).strip()
+        and isinstance(document_class.get("options"), list)
+        and all(isinstance(item, str) and item.strip() for item in document_class["options"])
+    ):
+        raise ValueError("Page-count evidence must record the actual document class and options.")
+    class_file_path, _ = workspace_path(root, str(evidence["class_file"]["path"]))
+    if class_file_path.stem != str(document_class["name"]).strip():
+        raise ValueError("Recorded document class name differs from the bound class file.")
+    typography_contract = page_budget.get("typography")
+    if not isinstance(typography_contract, dict):
+        raise ValueError("Frozen section request lacks the registered typography contract.")
+    profile = load_json(root / "00-admin" / "quality-profile.json")
+    paper = profile.get("paper", {}) if isinstance(profile, dict) else {}
+    registered_keys = {
+        "body": "minimum_body_font_pt",
+        "table": "minimum_table_font_pt",
+        "caption": "minimum_caption_font_pt",
+    }
+    try:
+        registered = {kind: float(paper.get(key, 0) or 0) for kind, key in registered_keys.items()}
+        frozen = {kind: float(typography_contract.get(key, 0) or 0) for kind, key in registered_keys.items()}
+        observed_raw = evidence.get("minimum_observed_font_pt", {})
+        observed = {kind: float(observed_raw.get(kind, 0) or 0) for kind in registered_keys}
+    except (AttributeError, TypeError, ValueError) as error:
+        raise ValueError("Page-count typography values must be numeric.") from error
+    if min(registered.values()) <= 0 or frozen != registered:
+        raise ValueError("Frozen section typography differs from the current registered quality profile.")
+    undersized = {
+        kind: {"observed": observed[kind], "required": registered[kind]}
+        for kind in registered
+        if observed[kind] < registered[kind]
+    }
+    if undersized:
+        raise ValueError(f"Rendered section font size is below the registered minimum: {undersized}")
+    font_audit_item = evidence.get("font_settings_audit")
+    if not artifact_valid(root, font_audit_item):
+        raise ValueError("Page-count evidence font-settings audit is missing or hash-invalid.")
+    font_audit_path_value, _ = workspace_path(root, str(font_audit_item["path"]))
+    if font_audit_path_value.resolve() != font_settings_audit_path(root, run_id).resolve():
+        raise ValueError("Font-settings audit must use the canonical call-package path.")
+    font_audit = load_json(font_audit_path_value)
+    if not (
+        font_audit.get("schema_version") == 2
+        and font_audit.get("status") == "pass"
+        and font_audit.get("run_id") == run_id
+        and font_audit.get("section") == bundle.get("section")
+        and font_audit.get("compiled_source") == evidence.get("compiled_source")
+        and font_audit.get("template") == evidence.get("template")
+        and font_audit.get("class_file") == evidence.get("class_file")
+        and font_audit.get("document_class") == document_class
+        and font_audit.get("minimum_observed_font_pt") == evidence.get("minimum_observed_font_pt")
+        and str(font_audit.get("measurement_method", "")).strip()
+        and font_audit.get("record_hash") == canonical_hash(font_audit, omit=("record_hash",))
+    ):
+        raise ValueError("Font-settings audit is internally inconsistent or not bound to the render evidence.")
+    validate_font_tool_audit(root, font_audit.get("font_tool_audit"))
     if not artifact_valid(root, evidence.get("rendered_pdf")):
         raise ValueError("Page-count evidence rendered PDF is missing or hash-invalid.")
     pdf_path, _ = workspace_path(root, str(evidence["rendered_pdf"]["path"]))
@@ -579,10 +799,15 @@ def validate_page_count_evidence(
     maximum_pages = float(page_budget.get("maximum_pages", 0) or 0)
     if actual_pages != recorded_pages:
         raise ValueError(f"Page-count evidence reports {recorded_pages} pages but the PDF contains {actual_pages}.")
+    effective_pages, span_receipt_path, measured_at = validate_section_span(
+        root, evidence, compiled_source_path, actual_pages
+    )
     if float(evidence.get("maximum_pages", 0) or 0) != maximum_pages:
         raise ValueError("Page-count evidence maximum differs from the canonical section request.")
-    if actual_pages > maximum_pages:
-        raise ValueError(f"Rendered section has {actual_pages} pages and exceeds its {maximum_pages:g}-page budget.")
+    if effective_pages > maximum_pages + 1e-9:
+        raise ValueError(
+            f"Rendered section has {effective_pages:g} effective pages and exceeds its {maximum_pages:g}-page budget."
+        )
     verifier_role = str(evidence.get("verified_by_role", ""))
     if verifier_role not in {"reviewer", "captain"}:
         raise ValueError("Page-count evidence must be verified by a registered reviewer or captain.")
@@ -590,11 +815,29 @@ def validate_page_count_evidence(
     require_registered_agent(root, verifier, verifier_role)
     if verifier == bundle.get("writer_agent_id"):
         raise ValueError("Writer cannot self-verify rendered page-count evidence.")
+    audit_role = str(font_audit.get("audited_by_role", ""))
+    audit_agent = str(font_audit.get("audited_by_agent_id", ""))
+    if audit_role not in {"reviewer", "captain"}:
+        raise ValueError("Font-settings audit must be performed by a reviewer or captain.")
+    require_registered_agent(root, audit_agent, audit_role)
+    if audit_agent == bundle.get("writer_agent_id"):
+        raise ValueError("Writer cannot self-audit render font settings.")
     rendered_at = parse_utc(str(evidence.get("rendered_at", "")))
+    audited_at = parse_utc(str(font_audit.get("audited_at", "")))
     output_path_value, _ = workspace_path(root, str(output["path"]))
     output_time = datetime.fromtimestamp(output_path_value.stat().st_mtime, timezone.utc)
-    if rendered_at + timedelta(seconds=1) < output_time:
-        raise ValueError("Page-count evidence timestamp predates the completed writer output.")
+    if (
+        rendered_at + timedelta(seconds=1) < output_time
+        or audited_at + timedelta(seconds=1) < output_time
+        or measured_at + timedelta(seconds=1) < output_time
+    ):
+        raise ValueError("Render, font-audit, or section-span evidence timestamp predates the completed writer output.")
+    if compiled_source_path.stat().st_mtime_ns < output_path_value.stat().st_mtime_ns:
+        raise ValueError("Bound compiled source predates the completed writer output.")
+    if font_audit_path_value.stat().st_mtime_ns < output_path_value.stat().st_mtime_ns:
+        raise ValueError("Font-settings audit file predates the completed writer output.")
+    if span_receipt_path.stat().st_mtime_ns < output_path_value.stat().st_mtime_ns:
+        raise ValueError("Section-span measurement receipt predates the completed writer output.")
     if evidence_path.stat().st_mtime_ns < output_path_value.stat().st_mtime_ns:
         raise ValueError("Page-count evidence file predates the completed writer output.")
     if not str(evidence.get("render_command", "")).strip() or int(evidence.get("exit_code", -1)) != 0:

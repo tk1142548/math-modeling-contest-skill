@@ -141,6 +141,97 @@ def prompt_privacy_scan(text: str) -> dict:
     }
 
 
+def validated_prompt_sources(skill_root: Path) -> dict:
+    refs = skill_root / "references"
+    source_dir = refs / "writer-prompts"
+    manifest_path = source_dir / "adaptation-manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError("Writer prompt source manifest is missing or invalid.") from error
+    expected_paths = {
+        "original": "references/writer-prompts/original-ai-writing-prompts.txt",
+        "canonical": "references/ai-writing-prompts.txt",
+        "difference": "references/writer-prompts/original-to-canonical.diff",
+        "machine_enforcement_note": "references/writer-prompts/canonical-adaptation.txt",
+    }
+    if manifest.get("approval_status") != "approved":
+        raise ValueError("Writer prompt adaptation manifest is not approved.")
+    if manifest.get("original", {}).get("path") != expected_paths["original"]:
+        raise ValueError("Writer prompt manifest original path is not canonical.")
+    if manifest.get("canonical", {}).get("source_path") != expected_paths["canonical"]:
+        raise ValueError("Writer prompt manifest canonical source path is not canonical.")
+    if manifest.get("canonical", {}).get("workspace_path") != "05-writer/prompts/ai-writing-prompts.txt":
+        raise ValueError("Writer prompt manifest canonical workspace path is not canonical.")
+    if manifest.get("difference", {}).get("path") != expected_paths["difference"]:
+        raise ValueError("Writer prompt manifest difference path is not canonical.")
+    if manifest.get("machine_enforcement_note", {}).get("path") != expected_paths["machine_enforcement_note"]:
+        raise ValueError("Writer prompt manifest machine-enforcement path is not canonical.")
+    sources = {
+        "original": source_dir / "original-ai-writing-prompts.txt",
+        "canonical": refs / "ai-writing-prompts.txt",
+        "difference": source_dir / "original-to-canonical.diff",
+        "machine_enforcement_note": source_dir / "canonical-adaptation.txt",
+    }
+    for key, path in sources.items():
+        if not path.is_file() or sha256(path) != manifest[key]["sha256"]:
+            raise ValueError(f"Writer prompt source is missing or hash-invalid: {key}")
+    text = "\n".join(
+        sources[key].read_text(encoding="utf-8")
+        for key in ("original", "canonical", "machine_enforcement_note")
+    )
+    privacy = prompt_privacy_scan(text)
+    if privacy["status"] != "passed":
+        raise ValueError(f"Writer prompts contain identity, email, or absolute-path markers: {privacy}")
+    return {"manifest": manifest, "sources": sources, "privacy": privacy}
+
+
+def preflight_resume_prompt_contract(root: Path, bundle: dict) -> None:
+    target_paths = {
+        "original": "05-writer/prompts/original-ai-writing-prompts.txt",
+        "canonical": "05-writer/prompts/ai-writing-prompts.txt",
+        "difference": "05-writer/prompts/original-to-canonical.diff",
+        "machine_enforcement_note": "05-writer/prompts/canonical-adaptation.txt",
+    }
+    expected_artifacts = {}
+    for key, relative in target_paths.items():
+        target = root / relative
+        source = bundle["sources"][key]
+        expected_artifacts[key] = {"path": relative, "sha256": sha256(source)}
+        if target.exists() and (not target.is_file() or sha256(target) != sha256(source)):
+            raise ValueError(
+                f"Workspace immutable prompt artifact differs from the current source: {key}. "
+                "Use migrate_workspace.py for a verified contract upgrade."
+            )
+    manifest_path = root / "05-writer" / "prompts" / "prompt-adaptation-manifest.json"
+    if not manifest_path.exists():
+        return
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError("Workspace prompt provenance manifest is invalid.") from error
+    if manifest.get("schema_version") != 3:
+        raise ValueError(
+            "Workspace prompt provenance uses a legacy contract. "
+            "Run migrate_workspace.py; --resume never upgrades provenance contracts."
+        )
+    if manifest.get("state_hash") != canonical_hash(manifest, omit=("state_hash",)):
+        raise ValueError("Workspace prompt provenance state hash is invalid.")
+    subject = {
+        key: manifest.get(key)
+        for key in ("original", "canonical", "difference", "machine_enforcement_note", "privacy_scan")
+    }
+    if manifest.get("subject_hash") != canonical_hash(subject):
+        raise ValueError("Workspace prompt provenance subject hash is invalid.")
+    if any(manifest.get(key) != value for key, value in expected_artifacts.items()):
+        raise ValueError(
+            "Workspace prompt provenance does not bind the current immutable artifacts. "
+            "Run migrate_workspace.py for a verified contract upgrade."
+        )
+    if manifest.get("privacy_scan", {}).get("status") != "passed":
+        raise ValueError("Workspace prompt provenance privacy scan is not passing.")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Initialize a constraint-driven mathematical modeling contest workspace."
@@ -171,6 +262,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--paper-min-pages", type=int, default=20)
     parser.add_argument("--paper-max-pages", type=int, default=25)
+    parser.add_argument("--minimum-body-font-pt", type=float, default=12.0)
+    parser.add_argument(
+        "--minimum-table-font-pt",
+        type=float,
+        default=None,
+        help="Minimum table font size. Defaults to the registered body minimum.",
+    )
+    parser.add_argument(
+        "--minimum-caption-font-pt",
+        type=float,
+        default=None,
+        help="Minimum figure-caption font size. Defaults to the registered body minimum.",
+    )
     parser.add_argument("--min-literature", type=int, default=20)
     parser.add_argument("--min-primary-literature", type=int, default=14)
     parser.add_argument("--min-numbered-figures", type=int, default=15)
@@ -209,6 +313,16 @@ def main() -> int:
         parser.error("--questions must be at least 1.")
     if args.paper_min_pages < 1 or args.paper_max_pages < args.paper_min_pages:
         parser.error("The paper page range must be positive and ordered.")
+    minimum_table_font_pt = (
+        args.minimum_body_font_pt
+        if args.minimum_table_font_pt is None else args.minimum_table_font_pt
+    )
+    minimum_caption_font_pt = (
+        args.minimum_body_font_pt
+        if args.minimum_caption_font_pt is None else args.minimum_caption_font_pt
+    )
+    if min(args.minimum_body_font_pt, minimum_table_font_pt, minimum_caption_font_pt) <= 0:
+        parser.error("Registered body, table, and caption font minimums must be positive.")
     if args.min_literature < 1 or args.min_primary_literature < 1:
         parser.error("Literature targets must be positive.")
     if args.min_primary_literature > args.min_literature:
@@ -240,6 +354,9 @@ def main() -> int:
     skill_root = Path(__file__).resolve().parents[1]
     refs = skill_root / "references"
     assets = skill_root / "assets" / "writer-templates"
+    prompt_bundle = validated_prompt_sources(skill_root)
+    if args.resume and existed_with_content:
+        preflight_resume_prompt_contract(root, prompt_bundle)
     overwrite = bool(args.force)
     execution_mode = args.execution_mode or "interactive"
     root.mkdir(parents=True, exist_ok=True)
@@ -323,6 +440,9 @@ def main() -> int:
             f"- Question count: {args.questions}\n"
             "- Deadline and timezone:\n- Page limit and counting rule:\n"
             "- Official template rule:\n- Template source and version:\n"
+            f"- Minimum body font size (pt): {args.minimum_body_font_pt:g}\n"
+            f"- Minimum table font size (pt): {minimum_table_font_pt:g}\n"
+            f"- Minimum figure-caption font size (pt): {minimum_caption_font_pt:g}\n"
             "- AI-use rule:\n- Required deliverables:\n"
             f"- Execution mode: {execution_mode}\n"
             "- Current stage: Phase 0\n- Notes:\n"
@@ -487,6 +607,9 @@ def main() -> int:
         "paper": {
             "minimum_counted_pages": args.paper_min_pages,
             "maximum_counted_pages": args.paper_max_pages,
+            "minimum_body_font_pt": args.minimum_body_font_pt,
+            "minimum_table_font_pt": minimum_table_font_pt,
+            "minimum_caption_font_pt": minimum_caption_font_pt,
             "excluded_tail_pages": 1 if args.english else 0,
             "counting_rule": "Register the official rule in contest-profile.md and count the AI-use report according to that rule.",
         },
@@ -545,38 +668,12 @@ def main() -> int:
     }
     write_json(root / "02-captain" / "collaboration" / "agent-roster.json", roster, overwrite=overwrite)
 
-    prompt_source_dir = refs / "writer-prompts"
-    prompt_source_manifest = json.loads(
-        (prompt_source_dir / "adaptation-manifest.json").read_text(encoding="utf-8")
-    )
-    if prompt_source_manifest.get("approval_status") != "approved":
-        raise ValueError("Writer prompt adaptation manifest is not approved.")
-    if prompt_source_manifest.get("original", {}).get("path") != "references/writer-prompts/original-ai-writing-prompts.txt":
-        raise ValueError("Writer prompt manifest original path is not canonical.")
-    if prompt_source_manifest.get("canonical", {}).get("source_path") != "references/ai-writing-prompts.txt":
-        raise ValueError("Writer prompt manifest canonical source path is not canonical.")
-    if prompt_source_manifest.get("canonical", {}).get("workspace_path") != "05-writer/prompts/ai-writing-prompts.txt":
-        raise ValueError("Writer prompt manifest canonical workspace path is not canonical.")
-    if prompt_source_manifest.get("difference", {}).get("path") != "references/writer-prompts/original-to-canonical.diff":
-        raise ValueError("Writer prompt manifest difference path is not canonical.")
-    original_source = prompt_source_dir / "original-ai-writing-prompts.txt"
-    canonical_source = refs / "ai-writing-prompts.txt"
-    enforcement_note_source = prompt_source_dir / "canonical-adaptation.txt"
-    difference_source = prompt_source_dir / "original-to-canonical.diff"
-    if sha256(original_source) != prompt_source_manifest["original"]["sha256"]:
-        raise ValueError("Immutable original writer prompt hash does not match its source manifest.")
-    if sha256(canonical_source) != prompt_source_manifest["canonical"]["sha256"]:
-        raise ValueError("Approved canonical writer prompt hash does not match its source manifest.")
-    if sha256(enforcement_note_source) != prompt_source_manifest["machine_enforcement_note"]["sha256"]:
-        raise ValueError("Prompt machine-enforcement note hash does not match its source manifest.")
-    if sha256(difference_source) != prompt_source_manifest["difference"]["sha256"]:
-        raise ValueError("Writer prompt difference hash does not match its source manifest.")
-    original_text = original_source.read_text(encoding="utf-8")
-    canonical_text = canonical_source.read_text(encoding="utf-8")
-    enforcement_note_text = enforcement_note_source.read_text(encoding="utf-8")
-    privacy = prompt_privacy_scan(original_text + "\n" + canonical_text + "\n" + enforcement_note_text)
-    if privacy["status"] != "passed":
-        raise ValueError(f"Writer prompts contain identity, email, or absolute-path markers: {privacy}")
+    prompt_source_manifest = prompt_bundle["manifest"]
+    original_source = prompt_bundle["sources"]["original"]
+    canonical_source = prompt_bundle["sources"]["canonical"]
+    enforcement_note_source = prompt_bundle["sources"]["machine_enforcement_note"]
+    difference_source = prompt_bundle["sources"]["difference"]
+    privacy = prompt_bundle["privacy"]
     prompt_dir = root / "05-writer" / "prompts"
     original_target = prompt_dir / "original-ai-writing-prompts.txt"
     canonical_target = prompt_dir / "ai-writing-prompts.txt"
@@ -625,6 +722,11 @@ def main() -> int:
                 "maximum_pages": 0,
                 "template_path": "",
                 "evidence_required_at_completion": True,
+                "typography": {
+                    "minimum_body_font_pt": args.minimum_body_font_pt,
+                    "minimum_table_font_pt": minimum_table_font_pt,
+                    "minimum_caption_font_pt": minimum_caption_font_pt,
+                },
             },
             "request_hash": "",
         },
@@ -656,6 +758,16 @@ def main() -> int:
     copy_reference(
         refs / "bibliography-compile-receipt-schema.json",
         root / "02-captain" / "reviews" / "bibliography-template-compile.schema.json",
+        overwrite=overwrite,
+    )
+    copy_reference(
+        refs / "page-count-evidence-schema.json",
+        root / "00-admin" / "contracts" / "page-count-evidence.schema.json",
+        overwrite=overwrite,
+    )
+    copy_reference(
+        refs / "font-settings-audit-schema.json",
+        root / "00-admin" / "contracts" / "font-settings-audit.schema.json",
         overwrite=overwrite,
     )
     copy_reference(
