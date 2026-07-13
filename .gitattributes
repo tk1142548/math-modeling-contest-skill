@@ -4,3 +4,4 @@ references/ai-writing-prompts.txt -text -diff
 references/writer-prompts/original-ai-writing-prompts.txt -text -diff
 references/writer-prompts/original-to-canonical.diff -text -diff
 references/writer-prompts/canonical-adaptation.txt -text -diff
+tests/fixtures/legacy-canonical-adaptation-v2.txt -text -diff

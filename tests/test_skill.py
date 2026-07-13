@@ -18,6 +18,7 @@ import zipfile
 
 REPO = Path(__file__).resolve().parents[1]
 SCRIPTS = REPO / "scripts"
+LEGACY_NOTE_SHA256 = "919627a9a071ec469be2ce7391d7aa3076e0f2a49051a44e5336903268f5f121"
 sys.path.insert(0, str(SCRIPTS))
 
 from translation_contract import section_fidelity
@@ -612,6 +613,7 @@ class SkillTests(unittest.TestCase):
             "references/writer-prompts/original-ai-writing-prompts.txt",
             "references/writer-prompts/original-to-canonical.diff",
             "references/writer-prompts/canonical-adaptation.txt",
+            "tests/fixtures/legacy-canonical-adaptation-v2.txt",
         }
         registered = {
             line.split()[0]
@@ -828,6 +830,55 @@ class SkillTests(unittest.TestCase):
             )
             self.assertNotEqual(frozen.returncode, 0)
             self.assertIn("not approved", frozen.stderr)
+
+    def test_git_archive_preserves_verified_legacy_fixture_and_migration(self) -> None:
+        git_probe = subprocess.run(
+            ["git", "-C", str(REPO), "rev-parse", "--show-toplevel"],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        if git_probe.returncode != 0 or Path(git_probe.stdout.strip()).resolve() != REPO.resolve():
+            self.assertEqual(
+                sha256(REPO / "tests/fixtures/legacy-canonical-adaptation-v2.txt"),
+                LEGACY_NOTE_SHA256,
+            )
+            return
+        with tempfile.TemporaryDirectory() as tmp:
+            temp_root = Path(tmp)
+            archive_path = temp_root / "repository.zip"
+            archived = subprocess.run(
+                [
+                    "git", "-c", "core.autocrlf=true", "-C", str(REPO), "archive",
+                    "--format=zip", "--output", str(archive_path), "HEAD",
+                ],
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(archived.returncode, 0, archived.stderr)
+            extracted = temp_root / "extracted"
+            with zipfile.ZipFile(archive_path) as archive:
+                archive.extractall(extracted)
+            legacy_fixture = extracted / "tests/fixtures/legacy-canonical-adaptation-v2.txt"
+            self.assertEqual(sha256(legacy_fixture), LEGACY_NOTE_SHA256)
+            replay = subprocess.run(
+                [
+                    sys.executable,
+                    "-m", "unittest",
+                    "tests.test_skill.SkillTests.test_verified_legacy_workspace_migrates_pending_and_reruns_idempotently",
+                    "-v",
+                ],
+                cwd=extracted,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(replay.returncode, 0, replay.stdout + replay.stderr)
 
     def test_migration_rejects_tamper_without_partial_writes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
