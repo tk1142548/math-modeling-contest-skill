@@ -18,6 +18,8 @@ VERIFICATION_EVENT_KINDS = {
     "official-page", "official-document", "publisher-page", "doi-metadata",
     "bibliographic-database", "dataset-download", "raw-snapshot",
 }
+EVENT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+SOURCE_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 REQUIRED_TOOLCHAIN_SCRIPTS = {
     "audit_quality_contracts.py",
     "migrate_workspace.py",
@@ -116,6 +118,10 @@ def verification_event_valid(root: Path, row: dict) -> bool:
     )
     if any(not str(row.get(key, "")).strip() for key in required_text):
         return False
+    if not EVENT_ID_RE.fullmatch(str(row.get("event_id", ""))):
+        return False
+    if not SOURCE_KEY_RE.fullmatch(str(row.get("source_key", ""))):
+        return False
     if row.get("schema_version") != 1 or row.get("event_kind") not in VERIFICATION_EVENT_KINDS:
         return False
     if not str(row.get("final_url", "")).startswith("https://"):
@@ -171,10 +177,13 @@ def active_verification_events(root: Path) -> tuple[dict[str, dict], list[str], 
         valid = (
             row.get("schema_version") == 1
             and correction_id
+            and bool(EVENT_ID_RE.fullmatch(correction_id))
             and correction_id not in correction_ids
             and row.get("status") == "superseded"
             and old in valid_by_id
             and replacement in valid_by_id
+            and bool(EVENT_ID_RE.fullmatch(old))
+            and bool(EVENT_ID_RE.fullmatch(replacement))
             and old != replacement
             and valid_by_id[old].get("source_key") == valid_by_id[replacement].get("source_key")
             and bool(str(row.get("reason", "")).strip())
@@ -266,7 +275,8 @@ def valid_parameter_registry(rows: list[dict]) -> tuple[dict[str, dict], list[st
             low <= central <= high
             and row.get("name", "").strip()
             and row.get("unit", "").strip()
-            and row.get("status", "").strip().lower() in {"active", "locked", "source-locked", "accepted"}
+            and row.get("status", "").strip().lower()
+            in {"active", "active-high-impact", "locked", "source-locked", "accepted"}
         ):
             invalid.append(parameter_id)
             continue

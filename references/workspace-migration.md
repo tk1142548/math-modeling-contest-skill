@@ -27,9 +27,31 @@ The prompt provenance state becomes schema version 3 with `approval_status: pend
 approval is historical evidence, not authorization for the new enforcement contract. Writer
 freeze remains blocked until a new independent review and distinct captain approval complete.
 
+The quality profile is migrated by preservation-first deep merge. Existing unknown fields,
+stricter minimums, writer controls, and translator controls remain effective; current mandatory
+fields are added and mandatory minimums are raised without replacing the problem-specific
+contract. The known visual aliases are translated to `per_question_minimum` and
+`zero_figure_exemptions`. A zero local figure target is retained only when the legacy profile
+contains an explicit nonempty official-task exemption, so migration never guesses that Q5 or any
+other question is a letter deliverable. Legacy `translator` controls are also copied into the
+canonical `translation` object while the original object remains as migration evidence.
+
+Existing ambiguity, numerical-lineage, parameter, method-literature, model-input, and question
+depth contracts are validated and preserved rather than regenerated. Missing current contract
+files are created; existing depth contracts receive only absent keys. Populated rows and lists are
+never cleared by migration.
+
 All file replacements are staged and hash-checked. If any commit or post-write validation fails,
 the migration restores every original file and removes newly created paths. A valid existing
 receipt makes reruns a no-op. A missing, tampered, or partial receipt is never overwritten.
 
 An archive installation without Git metadata must pass the exact 40-character source commit
 with `--source-commit`.
+
+`references/migration-source-files.txt` enumerates every published script, reference, prompt,
+template, and plotting asset that can affect migration output or the workspace-local toolchain.
+A Git checkout must match that tracked-file list exactly; an archive uses the same list. Any
+published source change therefore creates a new source-contract hash and migration identifier,
+while untracked cache files never affect the contract. Text source hashes normalize checkout
+line endings so Windows worktrees and Git archives bind the same content; the four immutable
+prompt-provenance files remain byte-exact and are never normalized.

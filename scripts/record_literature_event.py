@@ -20,6 +20,7 @@ EVENT_KINDS = {
 }
 FUTURE_TOLERANCE = timedelta(minutes=5)
 URL_RE = re.compile(r"^https://[^\s]+$", re.IGNORECASE)
+SOURCE_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
 def load_jsonl(path: Path) -> list[dict]:
@@ -56,10 +57,18 @@ def validated_time(raw: str | None, label: str) -> str:
     return parsed.replace(microsecond=0).isoformat()
 
 
+def validate_source_key(value: str) -> None:
+    if not SOURCE_KEY_RE.fullmatch(value):
+        raise ValueError(
+            "source_key must start with a letter or digit and contain only "
+            "ASCII letters, digits, dot, dash, or underscore. Case is preserved for BibTeX identity."
+        )
+
+
 def record_verification(args: argparse.Namespace) -> dict:
     root = Path(args.root).expanduser().resolve()
     validate_id(args.event_id, "event_id")
-    validate_id(args.source_key, "source_key")
+    validate_source_key(args.source_key)
     if args.event_kind not in EVENT_KINDS:
         raise ValueError(f"Unsupported event_kind={args.event_kind!r}")
     if not URL_RE.fullmatch(args.final_url.strip()):

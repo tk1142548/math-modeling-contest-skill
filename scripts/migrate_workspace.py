@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -25,24 +26,34 @@ PROMPT_PATHS = {
     "difference": "05-writer/prompts/original-to-canonical.diff",
     "machine_enforcement_note": "05-writer/prompts/canonical-adaptation.txt",
 }
-MIGRATION_SOURCE_FILES = (
-    "scripts/init_workspace.py",
-    "scripts/migrate_workspace.py",
-    "scripts/measure_section_span.py",
-    "scripts/writer_request_contract.py",
-    "scripts/record_prompt_run.py",
-    "scripts/record_translation_run.py",
-    "scripts/audit_quality_contracts.py",
-    "references/writer-prompts/adaptation-manifest.json",
+MIGRATION_SOURCE_TREES = ("scripts", "references", "assets")
+MIGRATION_SOURCE_MANIFEST = "references/migration-source-files.txt"
+BYTE_EXACT_SOURCE_FILES = {
+    "references/ai-writing-prompts.txt",
     "references/writer-prompts/canonical-adaptation.txt",
-    "references/translation-request-schema.json",
-    "references/translation-receipt-schema.json",
-    "references/page-count-evidence-schema.json",
-    "references/font-settings-audit-schema.json",
-    "references/literature-verification-event-schema.json",
-    "references/literature-verification-correction-schema.json",
-    "references/bibliography-compile-receipt-schema.json",
-)
+    "references/writer-prompts/original-ai-writing-prompts.txt",
+    "references/writer-prompts/original-to-canonical.diff",
+}
+
+LEGACY_VISUAL_ALIASES = {
+    "minimum_figures_per_question_applies_to",
+    "question_figure_minimums",
+    "q5_letter_visual_exception",
+}
+SET_LIKE_PROFILE_LISTS = {
+    "forbidden_font_fragments",
+    "required_machine_checks",
+    "required_receipt_sections",
+    "required_roles",
+    "required_sections",
+}
+PRESERVE_IF_PRESENT_CONTRACT_FILES = {
+    "01-shared/official-ambiguity-register.csv",
+    "01-shared/numerical-evidence-lineage.csv",
+    "03-modeler/phase-1/parameter-registry.csv",
+    "03-modeler/phase-1/model-method-literature-coverage.csv",
+    "03-modeler/phase-1/model-input-coverage.csv",
+}
 
 
 def now_utc() -> str:
@@ -59,6 +70,13 @@ def sha256(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def source_file_contract_hash(path: Path, relative: str) -> str:
+    content = path.read_bytes()
+    if relative not in BYTE_EXACT_SOURCE_FILES:
+        content = content.replace(b"\r\n", b"\n")
+    return sha256_bytes(content)
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -91,12 +109,57 @@ def workspace_tree_hash(root: Path) -> str:
 
 
 def source_contract(skill_root: Path) -> tuple[str, dict[str, str]]:
+    manifest_path = skill_root / MIGRATION_SOURCE_MANIFEST
+    if not manifest_path.is_file():
+        raise ValueError(f"Migration source manifest is missing: {MIGRATION_SOURCE_MANIFEST}")
+    published = [
+        line.strip()
+        for line in manifest_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    if len(published) != len(set(published)) or published != sorted(published):
+        raise ValueError("Migration source manifest must be unique and sorted.")
+    allowed_prefixes = tuple(f"{name}/" for name in MIGRATION_SOURCE_TREES)
+    if MIGRATION_SOURCE_MANIFEST not in published or any(
+        not relative.startswith(allowed_prefixes) or "\\" in relative or relative.startswith("/")
+        for relative in published
+    ):
+        raise ValueError("Migration source manifest contains an invalid or incomplete path set.")
+
+    git_root = subprocess.run(
+        ["git", "-C", str(skill_root), "rev-parse", "--show-toplevel"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    contract_paths = published
+    if git_root.returncode == 0 and Path(git_root.stdout.strip()).resolve() == skill_root.resolve():
+        tracked_result = subprocess.run(
+            ["git", "-C", str(skill_root), "ls-files", "--", *MIGRATION_SOURCE_TREES],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        if tracked_result.returncode != 0:
+            raise ValueError("Git could not enumerate migration source files.")
+        tracked = sorted(line.strip() for line in tracked_result.stdout.splitlines() if line.strip())
+        if tracked != published:
+            missing = sorted(set(tracked) - set(published))
+            untracked_manifest_entries = sorted(set(published) - set(tracked))
+            raise ValueError(
+                "Migration source manifest differs from Git tracked files: "
+                f"missing={missing}, nontracked={untracked_manifest_entries}"
+            )
+        contract_paths = tracked
+
     hashes: dict[str, str] = {}
-    for relative in MIGRATION_SOURCE_FILES:
+    for relative in contract_paths:
         path = skill_root / relative
         if not path.is_file():
             raise ValueError(f"Migration source contract file is missing: {relative}")
-        hashes[relative] = sha256(path)
+        hashes[relative] = source_file_contract_hash(path, relative)
+    if not hashes:
+        raise ValueError("Migration source contract contains no source files.")
     return canonical_hash(hashes), hashes
 
 
@@ -260,6 +323,219 @@ def validate_legacy_workspace(root: Path, prompt_hashes: dict[str, str]) -> tupl
     return state, profile
 
 
+def _profile_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _stable_union(existing: list[Any], required: list[Any]) -> list[Any]:
+    merged = copy.deepcopy(existing)
+    for item in required:
+        if item not in merged:
+            merged.append(copy.deepcopy(item))
+    return merged
+
+
+def deep_preserving_profile_merge(
+    existing: Any,
+    required: Any,
+    path: tuple[str, ...] = (),
+) -> Any:
+    """Add current requirements without discarding stricter workspace policy.
+
+    Existing problem-specific and unknown fields are authoritative.  Current
+    contract defaults only fill gaps, raise minimum thresholds, enable required
+    boolean gates, and extend the few list-valued registries that are sets in
+    the quality-profile contract.
+    """
+
+    if isinstance(existing, dict) and isinstance(required, dict):
+        merged = copy.deepcopy(existing)
+        for key, required_value in required.items():
+            if key not in merged:
+                merged[key] = copy.deepcopy(required_value)
+            else:
+                merged[key] = deep_preserving_profile_merge(
+                    merged[key], required_value, (*path, key)
+                )
+        return merged
+    key = path[-1] if path else ""
+    if key == "schema_version" and _profile_number(existing) and _profile_number(required):
+        return max(existing, required)
+    if key.startswith("minimum_") and _profile_number(existing) and _profile_number(required):
+        return max(existing, required)
+    if key in SET_LIKE_PROFILE_LISTS and isinstance(existing, list) and isinstance(required, list):
+        return _stable_union(existing, required)
+    if isinstance(existing, bool) and isinstance(required, bool) and required:
+        return True
+    return copy.deepcopy(existing)
+
+
+def normalize_legacy_visual_profile(profile: dict[str, Any], questions: int) -> dict[str, Any]:
+    """Translate known visual aliases while preserving their full semantics.
+
+    Canonical visual maps must contain exactly q1..qN.  A zero is accepted only
+    with an explicit, nonempty official-task exemption; migration never guesses
+    that a particular question is a letter deliverable.
+    """
+
+    normalized = copy.deepcopy(profile)
+    visuals = normalized.get("visuals")
+    if not isinstance(visuals, dict):
+        raise ValueError("Legacy quality-profile visuals must be an object.")
+    expected = [f"q{index}" for index in range(1, questions + 1)]
+    expected_set = set(expected)
+    candidates: dict[str, list[int]] = {question: [] for question in expected}
+    zero_claims: set[str] = set()
+
+    def collect_minima(value: Any, label: str) -> None:
+        if value is None:
+            return
+        if not isinstance(value, dict):
+            raise ValueError(f"Legacy {label} must be an object.")
+        unexpected = set(value) - expected_set
+        if unexpected:
+            raise ValueError(f"Legacy {label} has unknown question keys: {sorted(unexpected)}")
+        for question, minimum in value.items():
+            if isinstance(minimum, bool) or not isinstance(minimum, int):
+                raise ValueError(f"Legacy visual minimum must be an integer: {question}")
+            if minimum == 0:
+                zero_claims.add(question)
+            elif minimum >= 2:
+                candidates[question].append(minimum)
+            else:
+                raise ValueError(f"Legacy visual minimum must be zero or at least two: {question}")
+
+    collect_minima(visuals.get("per_question_minimum"), "per_question_minimum")
+    collect_minima(visuals.get("question_figure_minimums"), "question_figure_minimums")
+
+    applies_to = visuals.get("minimum_figures_per_question_applies_to")
+    if applies_to is not None:
+        if not isinstance(applies_to, list) or any(not isinstance(item, str) for item in applies_to):
+            raise ValueError("Legacy minimum_figures_per_question_applies_to must be a question list.")
+        applied = {item.strip().lower() for item in applies_to}
+        unexpected = applied - expected_set
+        if unexpected:
+            raise ValueError(
+                "Legacy minimum_figures_per_question_applies_to has unknown questions: "
+                f"{sorted(unexpected)}"
+            )
+        default_minimum = visuals.get("minimum_figures_per_question", 2)
+        if (
+            isinstance(default_minimum, bool)
+            or not isinstance(default_minimum, int)
+            or default_minimum < 2
+        ):
+            raise ValueError("Legacy minimum_figures_per_question must be an integer of at least two.")
+        for question in applied:
+            candidates[question].append(default_minimum)
+
+    exemptions: dict[str, str] = {}
+    exemption_contracts = visuals.get("zero_figure_exemption_contracts", {})
+    if not isinstance(exemption_contracts, dict):
+        raise ValueError("Legacy zero_figure_exemption_contracts must be an object.")
+    exemption_contracts = copy.deepcopy(exemption_contracts)
+    existing_exemptions = visuals.get("zero_figure_exemptions")
+    if existing_exemptions is not None:
+        if not isinstance(existing_exemptions, dict):
+            raise ValueError("Legacy zero_figure_exemptions must be an object.")
+        unexpected = set(existing_exemptions) - expected_set
+        if unexpected:
+            raise ValueError(
+                f"Legacy zero_figure_exemptions has unknown question keys: {sorted(unexpected)}"
+            )
+        for question, reason in existing_exemptions.items():
+            reason_text = str(reason).strip()
+            if not reason_text:
+                raise ValueError(f"Legacy zero-figure exemption reason is empty: {question}")
+            exemptions[question] = reason_text
+
+    legacy_q5_exception = visuals.get("q5_letter_visual_exception")
+    if legacy_q5_exception is not None:
+        if "q5" not in expected_set:
+            raise ValueError("Legacy q5 letter exception is invalid when the workspace has fewer than five questions.")
+        if isinstance(legacy_q5_exception, dict):
+            enabled = legacy_q5_exception.get("enabled") is True
+            reason = str(legacy_q5_exception.get("reason", "")).strip()
+            exemption_contracts["q5"] = deep_preserving_profile_merge(
+                exemption_contracts.get("q5", {}),
+                legacy_q5_exception,
+                ("visuals", "zero_figure_exemption_contracts", "q5"),
+            )
+        elif isinstance(legacy_q5_exception, str):
+            enabled = True
+            reason = legacy_q5_exception.strip()
+        elif isinstance(legacy_q5_exception, bool):
+            enabled = legacy_q5_exception
+            reason = ""
+        else:
+            raise ValueError("Legacy q5_letter_visual_exception has an unsupported value.")
+        if enabled:
+            if not reason:
+                raise ValueError("Enabled legacy q5 letter exception requires a nonempty reason.")
+            exemptions["q5"] = reason
+            zero_claims.add("q5")
+
+    unproven_zeros = zero_claims - set(exemptions)
+    if unproven_zeros:
+        raise ValueError(
+            "Zero visual minimum lacks an explicit official-task exemption: "
+            f"{sorted(unproven_zeros)}"
+        )
+    canonical_minima = {
+        question: 0 if question in exemptions else max([2, *candidates[question]])
+        for question in expected
+    }
+    visuals["per_question_minimum"] = canonical_minima
+    visuals["zero_figure_exemptions"] = {
+        question: exemptions[question]
+        for question in expected
+        if canonical_minima[question] == 0
+    }
+    if exemption_contracts:
+        visuals["zero_figure_exemption_contracts"] = exemption_contracts
+    for alias in LEGACY_VISUAL_ALIASES:
+        visuals.pop(alias, None)
+    return normalized
+
+
+def normalize_legacy_quality_profile(profile: dict[str, Any], questions: int) -> dict[str, Any]:
+    normalized = normalize_legacy_visual_profile(profile, questions)
+    legacy_translator = normalized.get("translator")
+    if legacy_translator is not None:
+        if not isinstance(legacy_translator, dict):
+            raise ValueError("Legacy quality-profile translator must be an object.")
+        canonical_translation = normalized.get("translation", {})
+        if not isinstance(canonical_translation, dict):
+            raise ValueError("Legacy quality-profile translation must be an object.")
+        normalized["translation"] = deep_preserving_profile_merge(
+            legacy_translator,
+            canonical_translation,
+            ("translation",),
+        )
+    return normalized
+
+
+def merged_quality_profile(
+    existing: dict[str, Any],
+    baseline: dict[str, Any],
+    questions: int,
+) -> dict[str, Any]:
+    normalized = normalize_legacy_quality_profile(existing, questions)
+    merged = deep_preserving_profile_merge(normalized, baseline)
+    return normalize_legacy_quality_profile(merged, questions)
+
+
+def validate_preserved_csv(target: Path, baseline: Path, relative: str) -> None:
+    if not target.is_file():
+        raise ValueError(f"Existing contract path is not a regular file: {relative}")
+    actual_lines = target.read_text(encoding="utf-8-sig").splitlines()
+    baseline_lines = baseline.read_text(encoding="utf-8-sig").splitlines()
+    if not actual_lines or not actual_lines[0].strip():
+        raise ValueError(f"Existing contract CSV is empty: {relative}")
+    if not baseline_lines or actual_lines[0] != baseline_lines[0]:
+        raise ValueError(f"Existing contract CSV header is incompatible: {relative}")
+
+
 def initialization_arguments(state: dict[str, Any], profile: dict[str, Any]) -> tuple[list[str], list[str]]:
     questions = int(state["question_count"])
     paper = profile.get("paper", {})
@@ -275,13 +551,13 @@ def initialization_arguments(state: dict[str, Any], profile: dict[str, Any]) -> 
     ]
     positive_question_minima = [
         int(value) for value in per_question.values()
-        if isinstance(value, int) and value > 0
+        if isinstance(value, int) and not isinstance(value, bool) and value > 0
     ]
-    minimum_per_question = max([2, *positive_question_minima])
+    minimum_per_question = 2
     minimum_figures = max(
         15,
         int(visuals.get("minimum_numbered_figures", 0) or 0),
-        minimum_per_question * (questions - len(letter_questions)),
+        sum(positive_question_minima),
     )
     minimum_tables = max(9, int(visuals.get("minimum_numbered_tables", 0) or 0))
     minimum_literature = max(1, int(literature.get("minimum_bibliography_entries", 20) or 20))
@@ -298,13 +574,13 @@ def initialization_arguments(state: dict[str, Any], profile: dict[str, Any]) -> 
         "--questions", str(questions),
         "--execution-mode", execution_mode,
         "--collaboration-mode", collaboration_mode,
-        "--paper-min-pages", str(max(1, int(paper.get("minimum_counted_pages", 20) or 20))),
+        "--paper-min-pages", str(max(20, int(paper.get("minimum_counted_pages", 20) or 20))),
         "--paper-max-pages", str(max(1, int(paper.get("maximum_counted_pages", 25) or 25))),
         "--minimum-body-font-pt", str(max(0.1, float(paper.get("minimum_body_font_pt", 12) or 12))),
         "--minimum-table-font-pt", str(max(0.1, float(paper.get("minimum_table_font_pt", paper.get("minimum_body_font_pt", 12)) or 12))),
         "--minimum-caption-font-pt", str(max(0.1, float(paper.get("minimum_caption_font_pt", paper.get("minimum_body_font_pt", 12)) or 12))),
-        "--min-literature", str(minimum_literature),
-        "--min-primary-literature", str(minimum_primary),
+        "--min-literature", str(max(20, minimum_literature)),
+        "--min-primary-literature", str(max(14, minimum_primary)),
         "--min-numbered-figures", str(minimum_figures),
         "--min-numbered-tables", str(minimum_tables),
         "--min-figures-per-question", str(minimum_per_question),
@@ -370,9 +646,16 @@ def build_active_plan(
     root: Path,
     baseline: Path,
     required_sections: list[str],
+    legacy_profile: dict[str, Any],
 ) -> tuple[dict[str, bytes], set[str], set[str]]:
     writes: dict[str, bytes] = {}
     required_directories: set[str] = set()
+    question_count = int(load_json(root / "00-admin/project-state.json")["question_count"])
+    current_profile = merged_quality_profile(
+        legacy_profile,
+        load_json(baseline / "00-admin/quality-profile.json"),
+        question_count,
+    )
     for directory in baseline.rglob("*"):
         if directory.is_dir():
             relative = directory.relative_to(baseline).as_posix()
@@ -383,11 +666,18 @@ def build_active_plan(
             continue
         relative = source.relative_to(baseline).as_posix()
         target = root / relative
+        if relative in PRESERVE_IF_PRESENT_CONTRACT_FILES and target.exists():
+            validate_preserved_csv(target, source, relative)
+            continue
         if not target.exists() or controlled_path(relative):
-            content = source.read_bytes()
+            content = (
+                json_bytes(current_profile)
+                if relative == "00-admin/quality-profile.json"
+                else source.read_bytes()
+            )
             if not target.is_file() or target.read_bytes() != content:
                 writes[relative] = content
-    for index in range(1, int(load_json(root / "00-admin/project-state.json")["question_count"]) + 1):
+    for index in range(1, question_count + 1):
         relative = f"03-modeler/questions/q{index}/q{index}-depth-contract.json"
         target = root / relative
         if not target.is_file():
@@ -627,11 +917,14 @@ def migrate(args: argparse.Namespace) -> dict[str, Any]:
     if (root / evidence_root).exists():
         raise ValueError("Migration evidence directory exists without a valid receipt; refusing overwrite.")
     state, profile = validate_legacy_workspace(root, prompt_hashes)
+    normalized_profile = normalize_legacy_quality_profile(profile, int(state["question_count"]))
     source_commit = resolve_source_commit(skill_root, args.source_commit)
-    init_arguments, required_sections = initialization_arguments(state, profile)
+    init_arguments, required_sections = initialization_arguments(state, normalized_profile)
     baseline, temporary = make_baseline(skill_root, root.parent, init_arguments)
     try:
-        writes, deletes, required_directories = build_active_plan(root, baseline, required_sections)
+        writes, deletes, required_directories = build_active_plan(
+            root, baseline, required_sections, normalized_profile
+        )
     finally:
         temporary.cleanup()
     evidence_writes, receipt_relative, receipt = build_evidence_and_receipt(

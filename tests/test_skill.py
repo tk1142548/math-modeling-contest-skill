@@ -22,7 +22,8 @@ LEGACY_NOTE_SHA256 = "919627a9a071ec469be2ce7391d7aa3076e0f2a49051a44e5336903268
 sys.path.insert(0, str(SCRIPTS))
 
 from translation_contract import section_fidelity
-from migrate_workspace import apply_transaction
+from migrate_workspace import apply_transaction, source_contract
+from audit_quality_contracts import valid_parameter_registry, verification_event_valid
 
 
 def run_script(name: str, *args: str) -> subprocess.CompletedProcess[str]:
@@ -95,8 +96,8 @@ def source_commit_for_test() -> str:
     return value if result.returncode == 0 and len(value) == 40 else "1" * 40
 
 
-def make_legacy_workspace(root: Path, *, english: bool = True) -> None:
-    arguments = ["--root", root, "--questions", "1"]
+def make_legacy_workspace(root: Path, *, english: bool = True, questions: int = 1) -> None:
+    arguments = ["--root", root, "--questions", str(questions)]
     if english:
         arguments.append("--english")
     initialized = run_script("init_workspace.py", *arguments)
@@ -156,11 +157,12 @@ def make_legacy_workspace(root: Path, *, english: bool = True) -> None:
     profile["paper"].pop("minimum_caption_font_pt", None)
     profile["visuals"]["minimum_numbered_figures"] = 14
     write_json(profile_path, profile)
-    depth_path = root / "03-modeler/questions/q1/q1-depth-contract.json"
-    depth = json.loads(depth_path.read_text(encoding="utf-8"))
-    depth.pop("core_methods", None)
-    depth.pop("critical_inputs", None)
-    write_json(depth_path, depth)
+    for index in range(1, questions + 1):
+        depth_path = root / f"03-modeler/questions/q{index}/q{index}-depth-contract.json"
+        depth = json.loads(depth_path.read_text(encoding="utf-8"))
+        depth.pop("core_methods", None)
+        depth.pop("critical_inputs", None)
+        write_json(depth_path, depth)
     shutil.rmtree(prompt_dir / "request-schemas")
     shutil.rmtree(prompt_dir / "requests")
     (prompt_dir / "request-registry.json").unlink()
@@ -831,7 +833,231 @@ class SkillTests(unittest.TestCase):
             self.assertNotEqual(frozen.returncode, 0)
             self.assertIn("not approved", frozen.stderr)
 
+    def test_migration_preserves_problem_profile_model_evidence_and_depth_semantics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            make_legacy_workspace(root, questions=5)
+            profile_path = root / "00-admin/quality-profile.json"
+            profile = json.loads(profile_path.read_text(encoding="utf-8"))
+            profile["paper"].update(
+                {
+                    "minimum_body_font_pt": 13.0,
+                    "minimum_table_font_pt": 13.0,
+                    "minimum_caption_font_pt": 12.5,
+                    "problem_specific_typography": {"math_font": "Cambria Math"},
+                }
+            )
+            profile["literature"].update(
+                {
+                    "minimum_bibliography_entries": 32,
+                    "minimum_primary_sources": 18,
+                    "minimum_distinct_citation_keys": 24,
+                    "minimum_query_log_rows": 32,
+                    "minimum_coverage_modules": 11,
+                    "source_identity_is_case_sensitive": True,
+                }
+            )
+            profile["collaboration"]["minimum_question_review_rounds"] = 4
+            profile["model_depth"]["minimum_core_equations"] = 6
+            visuals = profile["visuals"]
+            visuals.update(
+                {
+                    "minimum_numbered_figures": 17,
+                    "minimum_numbered_tables": 10,
+                    "minimum_figure_types": 7,
+                    "minimum_figures_per_question_applies_to": ["q1", "q2", "q3", "q4"],
+                    "question_figure_minimums": {"q1": 3, "q2": 3, "q3": 2, "q4": 3, "q5": 0},
+                    "q5_letter_visual_exception": {
+                        "enabled": True,
+                        "reason": "Official Q5 is a one-page agency letter.",
+                        "required_evidence_manifest": True,
+                        "whole_paper_minimums_unchanged": True,
+                    },
+                    "problem_palette_contract": {
+                        "route_colors": ["#1B365D", "#D97706"],
+                        "legend_overlap_forbidden": True,
+                    },
+                }
+            )
+            visuals.pop("per_question_minimum", None)
+            visuals.pop("zero_figure_exemptions", None)
+            profile["writer"].update(
+                {
+                    "required_system_prompt": "05-writer/prompts/ai-writing-prompts.txt",
+                    "integration_after_independent_review_only": True,
+                    "minimum_prompt_review_rounds": 3,
+                    "strict_runtime": {"post_hoc_receipt_forbidden": True},
+                }
+            )
+            profile["translator"] = {
+                "independent_registered_translator_required": True,
+                "translation_draft_prefix": "06-translator/section-drafts/",
+                "integration_after_independent_review_only": True,
+                "frozen_call_package_required_before_draft": True,
+                "actual_invocation_identifier_required": True,
+                "post_hoc_receipt_forbidden": True,
+                "required_receipt_sections": [f"translation-q{index}" for index in range(1, 6)],
+                "required_machine_checks": [
+                    "formula-token-equality",
+                    "numeric-token-equality",
+                    "citation-key-equality",
+                    "residual-chinese-scan",
+                ],
+            }
+            profile["problem_specific_contract"] = {
+                "official_problem": "2026-MCM-B",
+                "unknown_strict_gate": {"enabled": True, "minimum_evidence_rows": 143},
+            }
+            write_json(profile_path, profile)
+
+            preserved_paths = [
+                "01-shared/official-ambiguity-register.csv",
+                "01-shared/numerical-evidence-lineage.csv",
+                "03-modeler/phase-1/parameter-registry.csv",
+                "03-modeler/phase-1/model-method-literature-coverage.csv",
+                "03-modeler/phase-1/model-input-coverage.csv",
+            ]
+            appended_rows = {
+                preserved_paths[0]: "A1,statement a,statement b,high,q1-q5,resolved,multi-scenario,T2|T4,reviewer-a,2026-01-01T00:00:00+00:00,preserved\n",
+                preserved_paths[1]: "L1,rocket factor,critical,raw.csv,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,public,2026-01-01T00:00:00+00:00,event-1,derive.py,bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,derived.csv,cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,P001,verified,preserved\n",
+                preserved_paths[2]: "P001,transport.capacity,Capacity,C,t/year,179000,150000,200000,E1,,yes,L1,active-high-impact,preserved\n",
+                preserved_paths[3]: "M1,q1,Network flow,yes,ford1956,yes,event-1,verified,preserved\n",
+                preserved_paths[4]: "q1,I1,state,inventory,parameter,P001,,verified,preserved\n",
+            }
+            for relative, row in appended_rows.items():
+                path = root / relative
+                path.write_bytes(path.read_bytes() + row.encode("utf-8"))
+
+            depth_paths = []
+            for index in range(1, 6):
+                depth_path = root / f"03-modeler/questions/q{index}/q{index}-depth-contract.json"
+                depth = json.loads(depth_path.read_text(encoding="utf-8"))
+                depth["core_methods"] = [
+                    {"method_id": f"M{index}", "name": f"Method {index}", "strict": True}
+                ]
+                depth["critical_inputs"] = [
+                    {"input_id": f"Q{index}-STATE", "kind": "state", "description": "state"},
+                    {"input_id": f"Q{index}-CAP", "kind": "constraint", "description": "capacity"},
+                    {"input_id": f"Q{index}-OBJ", "kind": "objective", "description": "objective"},
+                ]
+                depth["problem_specific_depth_gate"] = {"minimum_scenarios": index + 2}
+                write_json(depth_path, depth)
+                depth_paths.append(depth_path.relative_to(root).as_posix())
+
+            byte_locked = {
+                relative: (root / relative).read_bytes()
+                for relative in [*preserved_paths, *depth_paths]
+            }
+            source_commit = source_commit_for_test()
+            migrated = run_script(
+                "migrate_workspace.py", "--root", root, "--source-commit", source_commit
+            )
+            self.assertEqual(migrated.returncode, 0, migrated.stderr)
+            for relative, expected_bytes in byte_locked.items():
+                self.assertEqual((root / relative).read_bytes(), expected_bytes, relative)
+
+            migrated_profile = json.loads(profile_path.read_text(encoding="utf-8"))
+            migrated_visuals = migrated_profile["visuals"]
+            self.assertEqual(
+                migrated_visuals["per_question_minimum"],
+                {"q1": 3, "q2": 3, "q3": 2, "q4": 3, "q5": 0},
+            )
+            self.assertEqual(
+                migrated_visuals["zero_figure_exemptions"],
+                {"q5": "Official Q5 is a one-page agency letter."},
+            )
+            self.assertTrue(
+                migrated_visuals["zero_figure_exemption_contracts"]["q5"]["required_evidence_manifest"]
+            )
+            self.assertTrue(
+                migrated_visuals["zero_figure_exemption_contracts"]["q5"]["whole_paper_minimums_unchanged"]
+            )
+            self.assertFalse(
+                {"minimum_figures_per_question_applies_to", "question_figure_minimums", "q5_letter_visual_exception"}
+                & set(migrated_visuals)
+            )
+            self.assertEqual(migrated_visuals["minimum_numbered_figures"], 17)
+            self.assertEqual(migrated_visuals["minimum_numbered_tables"], 10)
+            self.assertEqual(migrated_visuals["minimum_figure_types"], 7)
+            self.assertEqual(
+                migrated_visuals["problem_palette_contract"],
+                profile["visuals"]["problem_palette_contract"],
+            )
+            self.assertEqual(migrated_profile["paper"]["minimum_body_font_pt"], 13.0)
+            self.assertEqual(migrated_profile["paper"]["minimum_table_font_pt"], 13.0)
+            self.assertEqual(migrated_profile["paper"]["minimum_caption_font_pt"], 12.5)
+            self.assertEqual(migrated_profile["literature"]["minimum_bibliography_entries"], 32)
+            self.assertEqual(migrated_profile["collaboration"]["minimum_question_review_rounds"], 4)
+            self.assertEqual(migrated_profile["model_depth"]["minimum_core_equations"], 6)
+            self.assertTrue(migrated_profile["literature"]["require_append_only_verification_events"])
+            self.assertEqual(migrated_profile["writer"]["minimum_prompt_review_rounds"], 3)
+            self.assertEqual(migrated_profile["writer"]["strict_runtime"], profile["writer"]["strict_runtime"])
+            self.assertEqual(migrated_profile["problem_specific_contract"], profile["problem_specific_contract"])
+            self.assertEqual(migrated_profile["translator"], profile["translator"])
+            canonical_translation = migrated_profile["translation"]
+            for key, value in profile["translator"].items():
+                self.assertEqual(canonical_translation[key], value, key)
+            self.assertTrue(canonical_translation["require_independent_translator"])
+            self.assertIn("q5", canonical_translation["required_sections"])
+
+            workspace_audit = subprocess.run(
+                [
+                    sys.executable,
+                    str(root / "09-reproducibility/scripts/audit_quality_contracts.py"),
+                    "--root", str(root), "--stage", "phase-0",
+                ],
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(workspace_audit.returncode, 0, workspace_audit.stderr + workspace_audit.stdout)
+            audit_checks = {item["name"]: item for item in json.loads(workspace_audit.stdout)["checks"]}
+            self.assertTrue(audit_checks["visual quality-profile schema canonical"]["passed"])
+            self.assertTrue(audit_checks["per-question visual minimum registered"]["passed"])
+
+            migrated_tree = workspace_tree_hash(root)
+            rerun = run_script(
+                "migrate_workspace.py", "--root", root, "--source-commit", source_commit
+            )
+            self.assertEqual(rerun.returncode, 0, rerun.stderr)
+            self.assertEqual(json.loads(rerun.stdout)["status"], "already-applied")
+            self.assertEqual(workspace_tree_hash(root), migrated_tree)
+
+    def test_migration_source_contract_covers_toolchain_and_controlled_assets(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            source_copy = Path(tmp) / "source"
+            for directory in ("scripts", "references", "assets"):
+                shutil.copytree(REPO / directory, source_copy / directory)
+            original_hash, original_files = source_contract(source_copy)
+            self.assertIn("scripts/record_literature_event.py", original_files)
+            self.assertIn("assets/plotting/contest_plot_style.py", original_files)
+            literature_script = source_copy / "scripts/record_literature_event.py"
+            original_script = literature_script.read_bytes()
+            literature_script.write_bytes(original_script + b"\n# contract mutation\n")
+            script_hash, _ = source_contract(source_copy)
+            self.assertNotEqual(script_hash, original_hash)
+            literature_script.write_bytes(original_script)
+            plotting_asset = source_copy / "assets/plotting/contest_plot_style.py"
+            plotting_asset.write_bytes(plotting_asset.read_bytes() + b"\n# contract mutation\n")
+            asset_hash, _ = source_contract(source_copy)
+            self.assertNotEqual(asset_hash, original_hash)
+
     def test_git_archive_preserves_verified_legacy_fixture_and_migration(self) -> None:
+        if os.environ.get("MCM_ARCHIVE_REPLAY") == "1":
+            expected_root = os.environ.get("MCM_ARCHIVE_REPLAY_ROOT", "")
+            self.assertTrue(expected_root, "Archive replay sentinel requires an explicit extracted root.")
+            self.assertEqual(REPO.resolve(), Path(expected_root).resolve())
+            self.assertFalse((REPO / ".git").exists())
+            archive_contract, archive_files = source_contract(REPO)
+            self.assertTrue(archive_contract)
+            self.assertIn("scripts/migrate_workspace.py", archive_files)
+            self.assertEqual(
+                sha256(REPO / "tests/fixtures/legacy-canonical-adaptation-v2.txt"),
+                LEGACY_NOTE_SHA256,
+            )
+            return
         git_probe = subprocess.run(
             ["git", "-C", str(REPO), "rev-parse", "--show-toplevel"],
             text=True,
@@ -864,14 +1090,22 @@ class SkillTests(unittest.TestCase):
                 archive.extractall(extracted)
             legacy_fixture = extracted / "tests/fixtures/legacy-canonical-adaptation-v2.txt"
             self.assertEqual(sha256(legacy_fixture), LEGACY_NOTE_SHA256)
+            worktree_contract, worktree_files = source_contract(REPO)
+            archive_contract, archive_files = source_contract(extracted)
+            self.assertEqual(archive_contract, worktree_contract)
+            self.assertEqual(archive_files, worktree_files)
             replay = subprocess.run(
                 [
                     sys.executable,
                     "-m", "unittest",
-                    "tests.test_skill.SkillTests.test_verified_legacy_workspace_migrates_pending_and_reruns_idempotently",
-                    "-v",
+                    "discover", "-s", "tests", "-p", "test_skill.py", "-v",
                 ],
                 cwd=extracted,
+                env={
+                    **os.environ,
+                    "MCM_ARCHIVE_REPLAY": "1",
+                    "MCM_ARCHIVE_REPLAY_ROOT": str(extracted.resolve()),
+                },
                 text=True,
                 encoding="utf-8",
                 errors="replace",
@@ -1018,6 +1252,61 @@ class SkillTests(unittest.TestCase):
             self.assertFalse(checks["verified selected sources reach target"]["passed"])
             self.assertIn("unique_selected=1", checks["verified selected sources reach target"]["detail"])
             self.assertFalse(checks["every selected source binds an active verification event"]["passed"])
+
+    def test_literature_source_key_preserves_bibtex_case_and_rejects_illegal_characters(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            self.assertEqual(run_script("init_workspace.py", "--root", root, "--questions", "1").returncode, 0)
+            accepted = run_script(
+                "record_literature_event.py", "verify", "--root", root,
+                "--event-id", "faa-source-01", "--source-key", "faa2020falconEA",
+                "--event-kind", "official-document", "--platform", "FAA",
+                "--final-url", "https://example.com/faa-document",
+                "--status-or-identifier", "Report 2020", "--title", "Falcon Environmental Assessment",
+            )
+            self.assertEqual(accepted.returncode, 0, accepted.stderr)
+            payload = json.loads(accepted.stdout)
+            self.assertEqual(payload["source_key"], "faa2020falconEA")
+            self.assertTrue(verification_event_valid(root, payload))
+            schema = json.loads(
+                (REPO / "references/literature-verification-event-schema.json").read_text(encoding="utf-8")
+            )
+            source_pattern = schema["properties"]["source_key"]["pattern"]
+            self.assertIsNotNone(re.fullmatch(source_pattern, "faa2020falconEA"))
+            invalid_payload = {**payload, "source_key": "faa:2020"}
+            invalid_payload["event_hash"] = canonical_hash(invalid_payload, omit=("event_hash",))
+            self.assertFalse(verification_event_valid(root, invalid_payload))
+            for index, bad_key in enumerate(("faa:2020", "faa key", "faa/2020", "-faa2020"), start=1):
+                rejected = run_script(
+                    "record_literature_event.py", "verify", "--root", root,
+                    "--event-id", f"bad-key-{index}", "--source-key", bad_key,
+                    "--event-kind", "official-page", "--platform", "FAA",
+                    "--final-url", "https://example.com/bad",
+                    "--status-or-identifier", "HTTP 200", "--title", "Invalid key fixture",
+                )
+                self.assertNotEqual(rejected.returncode, 0, bad_key)
+            uppercase_event = run_script(
+                "record_literature_event.py", "verify", "--root", root,
+                "--event-id", "FAA-event", "--source-key", "faa2020falconEA",
+                "--event-kind", "official-page", "--platform", "FAA",
+                "--final-url", "https://example.com/uppercase-event",
+                "--status-or-identifier", "HTTP 200", "--title", "Uppercase event identifier",
+            )
+            self.assertNotEqual(uppercase_event.returncode, 0)
+            second_event = run_script(
+                "record_literature_event.py", "verify", "--root", root,
+                "--event-id", "faa-source-02", "--source-key", "faa2020falconEA",
+                "--event-kind", "official-page", "--platform", "FAA",
+                "--final-url", "https://example.com/faa-document-v2",
+                "--status-or-identifier", "HTTP 200", "--title", "Falcon document metadata",
+            )
+            self.assertEqual(second_event.returncode, 0, second_event.stderr)
+            uppercase_correction = run_script(
+                "record_literature_event.py", "correct", "--root", root,
+                "--correction-id", "FAA-correction", "--superseded-event-id", "faa-source-01",
+                "--replacement-event-id", "faa-source-02", "--reason", "Identifier case must remain strict.",
+            )
+            self.assertNotEqual(uppercase_correction.returncode, 0)
 
     def test_literature_events_require_numeric_snapshot_and_support_supersession(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1247,6 +1536,32 @@ class SkillTests(unittest.TestCase):
             ]
             self.assertFalse(lineage["passed"])
             self.assertIn("L001", lineage["detail"])
+
+    def test_parameter_registry_accepts_exact_high_impact_status_only(self) -> None:
+        base = {
+            "parameter_id": "P001",
+            "config_key": "transport.capacity",
+            "name": "Capacity",
+            "symbol": "C",
+            "unit": "t/year",
+            "central": "179000",
+            "low": "150000",
+            "high": "200000",
+            "evidence_id": "E001",
+            "assumption_id": "",
+            "numeric_critical": "yes",
+            "lineage_id": "L001",
+            "status": "active-high-impact",
+            "notes": "strict status",
+        }
+        accepted, invalid = valid_parameter_registry([base])
+        self.assertEqual(set(accepted), {"P001"})
+        self.assertEqual(invalid, [])
+        for illegal in ("active-critical", "high-impact", "active-high-impact-extra", "active high impact"):
+            row = {**base, "status": illegal}
+            accepted, invalid = valid_parameter_registry([row])
+            self.assertEqual(accepted, {}, illegal)
+            self.assertEqual(invalid, ["P001"], illegal)
 
     def test_uncaptured_bibliography_warning_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

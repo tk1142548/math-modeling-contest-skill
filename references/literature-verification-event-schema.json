@@ -35,7 +35,7 @@
       ]
     },
     "recorded_at": {"type": "string", "format": "date-time"},
-    "source_key": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$"},
+    "source_key": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"},
     "platform": {"type": "string", "minLength": 1},
     "final_url": {"type": "string", "pattern": "^https://"},
     "status_or_identifier": {"type": "string", "minLength": 1},
