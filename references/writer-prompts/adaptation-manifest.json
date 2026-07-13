@@ -17,7 +17,7 @@
   },
   "machine_enforcement_note": {
     "path": "references/writer-prompts/canonical-adaptation.txt",
-    "sha256": "919627a9a071ec469be2ce7391d7aa3076e0f2a49051a44e5336903268f5f121",
+    "sha256": "7331a72a8f541bf8557075d941fd5e8e5c973af9b6a7862aa1be80b846681087",
     "status": "approved-operational-clarification"
   },
   "approval_status": "approved",

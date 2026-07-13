@@ -34,6 +34,12 @@ Register a page budget before modeling and update it after every full-paper revi
 - integrated robustness, environmental or policy synthesis, and recommendations: 2--3 pages
 - evaluation, conclusion, and references: 2--3 pages
 
+Initialization also registers a machine-readable `page_budget` inside every writer request
+schema. Each completion must render the isolated section with the registered template and
+provide hash-bound page-count evidence. The section receipt is refused when the parsed PDF
+page count exceeds that budget; a full-paper target cannot conceal a locally oversized
+section.
+
 Every page must advance a model, validation, result, or decision. The captain must reject
 thin sections, repeated problem statements, oversized notation tables, and figures that do
 not support a stated conclusion.

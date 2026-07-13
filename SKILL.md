@@ -37,11 +37,12 @@ subagents and register that constraint before Phase 1.
 11. When English is required, complete the modeling and full Chinese paper first unless the user explicitly overrides this order. Preserve LaTeX commands and use the locked glossary during translation.
 12. Render and inspect the final PDF. Text extraction alone is not a layout review.
 13. Distinguish the official submission package from the reproducibility archive. Never imply that internal logs or code should be uploaded to a contest portal unless the rules require them.
-14. Treat `00-admin/quality-profile.json` as a binding contract. For a 25-page MCM-style entry, default to 20--25 counted pages, at least 20 verified references including 14 primary or authoritative sources, 14 numbered figures, 9 numbered tables, and the registered model-depth minimums. Change these only to match an official rule or a stricter user requirement.
+14. Treat `00-admin/quality-profile.json` as a binding contract. For a 25-page MCM-style entry, default to 20--25 counted pages, at least 20 verified references including 14 primary or authoritative sources, 15 numbered figures, 9 numbered tables, and the registered model-depth minimums. Change these only to match an official rule or a stricter user requirement.
 15. A role folder is not multi-agent evidence. Record agent identities, hashed inputs and outputs, handoffs, author/reviewer separation, responses, and verification rounds using [references/collaboration-and-review.md](references/collaboration-and-review.md).
-16. Before every substantive draft, freeze the approved canonical prompt, structured request, exact accepted inputs, acceptance records, registered writer, and legal output path with `scripts/record_prompt_run.py freeze`. Complete the receipt only after a bound runtime invocation record exists. A copied prompt or post-hoc receipt does not pass.
-17. Plan figures as a visual narrative. Lock paper-matching fonts, semantic colors, legend rules, figure types, and caption claims before plotting; regenerate any figure with overlap, clipping, inconsistent fonts, or weak decision value.
-18. For English submissions, freeze and complete one structured translation request per required section with an independent registered translator. Phase 4 requires a complete receipt set and a current passing machine-fidelity report.
+16. Prompt provenance initializes as `pending`. A registered independent reviewer must pass it and a distinct registered captain must approve it through `record_prompt_run.py`; only then may the canonical Markdown request be compiled to its unique hash-bound executable JSON request.
+17. Before every substantive draft, freeze the approved canonical prompt, exact compiled request, complete section-specific input categories, complete figure/citation/review acceptance records, registered writer, versioned legal output path, and registered page budget with `scripts/record_prompt_run.py freeze`. Complete the receipt only after a bound runtime invocation record and registered-template page-count evidence exist. A copied prompt, weakened alternate request, incomplete input manifest, overwritten draft, or post-hoc receipt does not pass.
+18. Plan figures as a visual narrative. Lock paper-matching fonts, semantic colors, legend rules, figure types, and caption claims before plotting; regenerate any figure with overlap, clipping, inconsistent fonts, or weak decision value.
+19. For English submissions, freeze and complete one structured translation request per required section with three distinct registered identities: writer, source reviewer, and translator. Bind the full control-input set. Phase 4 requires a complete receipt set and a current passing ordered machine-fidelity report.
 
 Record collaboration evidence with `scripts/record_collaboration_event.py`; do not hand-edit hashes.
 
@@ -122,7 +123,7 @@ For each question `qk`:
 3. The coder implements the accepted model with a single documented entry command, explicit configuration, deterministic seeds when applicable, durable result tables, and source-linked figures.
 4. Run applicable numerical gates. Compare against at least one baseline, bound, limiting case, or independent calculation unless mathematically impossible; record why when exempted.
 5. The reviewer and captain inspect code, result plausibility, provenance, failure modes, and visual contracts. Regenerate figures that fail font, color, legend, label, grayscale, or caption QA.
-6. Before drafting, freeze the canonical prompt, single-question request, exact accepted artifacts, and acceptance records. Invoke the registered writer from that package, save the runtime invocation record, and complete the receipt.
+6. Before drafting, compile the registered canonical Markdown request, then freeze it with the exact section contract, complete accepted artifacts and records, a unique versioned output, and page budget. Invoke the registered writer from that package, save the runtime invocation record and registered-template page-count evidence, and complete the receipt. Revisions create a new run and use `--supersedes-run-id`; never overwrite a prior output or receipt.
 7. The reviewer checks claim-result consistency, units, citations, figures, cross-question dependencies, and page budget. Complete at least two verified rounds for the question, with a final `pass` and no open blocker or major defect.
 8. Run `audit_quality_contracts.py --stage qk`, then run `workflow.py check --gate qk`, log the checkpoint, and follow the selected execution mode.
 
@@ -140,9 +141,9 @@ For each question `qk`:
 
 1. Read [references/translation-agent-instruction.txt](references/translation-agent-instruction.txt) and [references/translation-request-template.txt](references/translation-request-template.txt).
 2. Build and lock a bilingual glossary from the terminology ledger.
-3. For every required section, freeze a structured request with `record_translation_run.py freeze`. Bind the valid writer receipt, exact Chinese source, glossary, instruction, registered independent translator, and legal output path before the translation exists.
+3. For every required section, freeze a structured request with `record_translation_run.py freeze`. Bind the valid writer receipt, exact Chinese source, independent source-review record, accepted context manifest, glossary, terminology ledger, shared bibliography, instruction, source token manifest, label/path registry, registered translator, and legal output path before the translation exists.
 4. Translate section by section, save the bound runtime invocation record, and complete the receipt. Do not recompute generated numbers; carry them from accepted tables and macros.
-5. Run `verify_translation_fidelity.py --write-report`. Close every mismatch in numbers, units, LaTeX commands, labels, references, citation keys, and formula structure, then audit untranslated Chinese, terminology, and escaped characters.
+5. Run `verify_translation_fidelity.py --write-report`. Close every ordered mismatch in numbers and significant digits, units, LaTeX commands and environments, labels, references, citation keys, formula structure, file paths, and glossary terms; residual Chinese is a hard failure.
 
 ### Phase 4: Final Audit and Delivery
 

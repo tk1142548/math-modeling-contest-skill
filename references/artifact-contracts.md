@@ -10,6 +10,8 @@ Required:
 - `00-admin/rules-evidence.md`: authoritative URL or official file for each rule, access date, and local hash when applicable
 - `00-admin/global-paper-skeleton.md`: section purpose and page budget totaling no more than the registered limit
 - `00-admin/quality-profile.json`: counted-page range, literature, model-depth, collaboration, review, and visual minimums
+- `05-writer/prompts/prompt-adaptation-manifest.json`: one hash-bound state record initialized pending, independently reviewed, then approved by a distinct captain
+- canonical per-section request schemas and Markdown requests registered during initialization
 - `01-shared/problem/`: official statement and attachments
 - `02-captain/reviews/phase0-template-compile.md`: engine, command, exit code, warnings, PDF path, and template provenance
 
@@ -38,6 +40,8 @@ Required:
 - `03-modeler/phase-1/model-depth-matrix.csv` and complete question depth contracts
 - `01-shared/style/visual-storyboard.md` and a locked figure style
 - valid pre-invocation writer packages and completion receipts for `problem-analysis` and `assumptions-architecture`
+- complete section-specific writer inputs and figure, citation, input-verification, and review acceptance records
+- registered-template page-count evidence within each section budget
 
 Acceptance:
 
@@ -63,7 +67,7 @@ Required:
 - source-linked figures in `figures/` when the contract requires figures
 - captain reviews for modeling, computation, and writing
 - at least two independent verified reviewer rounds, with the author and reviewer separated
-- a valid pre-invocation writer package, bound invocation record, and completion receipt for the question section
+- a valid pre-invocation writer package, bound invocation record, registered-template page-count evidence, and completion receipt for the versioned question-section output
 - accepted LaTeX content in the global writer project
 
 Acceptance:
@@ -74,6 +78,7 @@ Acceptance:
 - all figure claims trace to source data and code
 - at least the registered number of question figures pass font, palette, legend, label, grayscale, and caption QA
 - the paper agrees with the accepted result files
+- revisions preserve prior output/receipt hashes and declare a valid supersession chain instead of overwriting
 
 ## Phase 3
 
@@ -112,6 +117,7 @@ Acceptance:
 - page count complies with the registered rule
 - counted pages fall inside the registered target range and final figure/table counts meet the quality profile
 - every rendered page passes visual inspection
-- English translation preserves registered numbers, units, LaTeX commands, labels, references, citations, and formula structure
+- English translation has distinct writer, source-reviewer, and translator identities and binds the full control-input set
+- English translation preserves ordered numbers and significant digits, units, LaTeX commands and environments, labels, references, citations, formula structure, file paths, and locked glossary terms, with no residual Chinese
 - archive manifests match their contents
 

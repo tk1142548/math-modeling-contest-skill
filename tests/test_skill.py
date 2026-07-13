@@ -16,6 +16,9 @@ import zipfile
 
 REPO = Path(__file__).resolve().parents[1]
 SCRIPTS = REPO / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+from translation_contract import section_fidelity
 
 
 def run_script(name: str, *args: str) -> subprocess.CompletedProcess[str]:
@@ -38,6 +41,17 @@ def write_json(path: Path, payload: dict) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
+def canonical_hash(payload: dict, omit: tuple[str, ...] = ()) -> str:
+    body = {key: value for key, value in payload.items() if key not in omit}
+    return hashlib.sha256(
+        json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+
+def artifact(root: Path, path: Path) -> dict[str, str]:
+    return {"path": path.relative_to(root).as_posix(), "sha256": sha256(path)}
+
+
 def register_agents(root: Path) -> None:
     write_json(
         root / "02-captain/collaboration/agent-roster.json",
@@ -55,60 +69,115 @@ def register_agents(root: Path) -> None:
     )
 
 
-def prepare_prompt_inputs(root: Path, section: str = "q1") -> dict[str, Path]:
-    register_agents(root)
-    source = root / f"03-modeler/questions/{section}/{section}-modeling-document.md"
-    source.parent.mkdir(parents=True, exist_ok=True)
-    source.write_text("accepted model evidence", encoding="utf-8")
-    acceptance = root / f"02-captain/reviews/{section}-input-acceptance.md"
-    acceptance.write_text("accepted by captain from frozen evidence", encoding="utf-8")
-    request = root / f"05-writer/requests/{section}.request.json"
-    write_json(
-        request,
-        {
-            "schema_version": 1,
-            "section": section,
-            "request_status": "frozen-for-invocation",
-            "request_text": "Use the approved single-question prompt and accepted evidence.",
-        },
+def approve_prompt_provenance(root: Path) -> None:
+    manifest_path = root / "05-writer/prompts/prompt-adaptation-manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("approval_status") == "approved":
+        return
+    reviewed = run_script(
+        "record_prompt_run.py", "review-provenance", "--root", root,
+        "--review-id", "prompt-review-01", "--reviewer-agent-id", "reviewer-a",
     )
+    if reviewed.returncode != 0:
+        raise AssertionError(reviewed.stderr)
+    approved = run_script(
+        "record_prompt_run.py", "approve-provenance", "--root", root,
+        "--approval-id", "prompt-approval-01", "--captain-agent-id", "captain-a",
+    )
+    if approved.returncode != 0:
+        raise AssertionError(approved.stderr)
+
+
+def materialize_required_input(root: Path, relative: str) -> Path:
+    path = root / relative
+    if path.is_file() and path.stat().st_size > 0:
+        return path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    suffix = path.suffix.lower()
+    if suffix == ".json":
+        write_json(path, {"schema_version": 1, "status": "accepted", "evidence": "test fixture"})
+    elif suffix == ".csv":
+        path.write_text("field,status\nfixture,accepted\n", encoding="utf-8", newline="\n")
+    elif suffix == ".bib":
+        path.write_text("@article{fixture, title={Fixture}, author={A}, year={2026}}\n", encoding="utf-8", newline="\n")
+    elif suffix == ".pdf":
+        path.write_bytes(b"%PDF-1.4\n1 0 obj << /Type /Page >> endobj\n%%EOF\n")
+    elif suffix == ".py":
+        path.write_text("print('fixture')\n", encoding="utf-8", newline="\n")
+    else:
+        path.write_text("accepted fixture evidence\n", encoding="utf-8", newline="\n")
+    return path
+
+
+def prepare_prompt_inputs(root: Path, section: str = "q1", *, approve: bool = True) -> dict[str, Path]:
+    register_agents(root)
+    if approve:
+        approve_prompt_provenance(root)
+    schema_path = root / f"05-writer/prompts/request-schemas/{section}.schema.json"
+    contract = json.loads(schema_path.read_text(encoding="utf-8"))
+    required_files = [materialize_required_input(root, row["path"]) for row in contract["required_inputs"]]
+    record_rows = []
+    record_ids = []
+    for index, row in enumerate(contract["required_acceptance_records"], start=1):
+        record_file = root / row["path"]
+        record_file.parent.mkdir(parents=True, exist_ok=True)
+        write_json(record_file, {"schema_version": 1, "status": "accepted", "category": row["category"]})
+        record_id = f"{section}-record-{index}"
+        record_ids.append(record_id)
+        role = "captain" if row["category"] == "captain-input-acceptance" else "reviewer"
+        record_rows.append(
+            {
+                "record_id": record_id,
+                "category": row["category"],
+                "path": row["path"],
+                "sha256": sha256(record_file),
+                "accepted_by_agent_id": "captain-a" if role == "captain" else "reviewer-a",
+                "accepted_by_role": role,
+                "status": "accepted",
+            }
+        )
+    compiled = run_script("record_prompt_run.py", "compile-request", "--root", root, "--section", section)
+    if compiled.returncode != 0:
+        raise AssertionError(compiled.stderr)
+    request = root / f"05-writer/requests/{section}.request.json"
     manifest = root / f"05-writer/requests/{section}.accepted-inputs.json"
     write_json(
         manifest,
         {
-            "schema_version": 1,
+            "schema_version": 2,
             "section": section,
             "request_status": "frozen-for-invocation",
             "accepted_inputs": [
                 {
-                    "path": source.relative_to(root).as_posix(),
-                    "sha256": sha256(source),
-                    "acceptance_record_ids": [f"accept-{section}"],
+                    "category": row["category"],
+                    "path": row["path"],
+                    "sha256": sha256(root / row["path"]),
+                    "acceptance_record_ids": record_ids,
                 }
+                for row in contract["required_inputs"]
             ],
-            "acceptance_records": [
-                {
-                    "record_id": f"accept-{section}",
-                    "path": acceptance.relative_to(root).as_posix(),
-                    "sha256": sha256(acceptance),
-                    "accepted_by_agent_id": "captain-a",
-                    "accepted_by_role": "captain",
-                    "status": "accepted",
-                }
-            ],
+            "acceptance_records": record_rows,
         },
     )
     return {
-        "source": source,
-        "acceptance": acceptance,
+        "source": required_files[-1],
+        "acceptance": root / contract["required_acceptance_records"][0]["path"],
         "request": request,
         "manifest": manifest,
-        "output": root / f"05-writer/section-drafts/{section}.tex",
+        "template": root / contract["page_budget"]["template_path"],
+        "output": root / f"05-writer/section-drafts/{section}/{section}-draft-01.tex",
     }
 
 
-def freeze_prompt(root: Path, files: dict[str, Path], section: str = "q1", run_id: str = "q1-draft-01") -> dict:
-    result = run_script(
+def freeze_prompt(
+    root: Path,
+    files: dict[str, Path],
+    section: str = "q1",
+    run_id: str = "q1-draft-01",
+    supersedes_run_id: str | None = None,
+) -> dict:
+    files["output"] = root / f"05-writer/section-drafts/{section}/{run_id}.tex"
+    arguments = [
         "record_prompt_run.py",
         "freeze",
         "--root", root,
@@ -119,7 +188,10 @@ def freeze_prompt(root: Path, files: dict[str, Path], section: str = "q1", run_i
         "--accepted-input-manifest", files["manifest"],
         "--output-file", files["output"],
         "--nonce", "0123456789abcdef0123456789abcdef",
-    )
+    ]
+    if supersedes_run_id:
+        arguments.extend(["--supersedes-run-id", supersedes_run_id])
+    result = run_script(*arguments)
     if result.returncode != 0:
         raise AssertionError(result.stderr)
     return json.loads(result.stdout)
@@ -133,6 +205,7 @@ def complete_prompt(
     run_id: str = "q1-draft-01",
     accepted_inputs: list[dict] | None = None,
     output_text: str = "\\subsection{Question One} Accepted text with 10 kg.\n",
+    page_count: int = 1,
 ) -> subprocess.CompletedProcess[str]:
     time.sleep(0.02)
     files["output"].parent.mkdir(parents=True, exist_ok=True)
@@ -157,6 +230,31 @@ def complete_prompt(
             "completed_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
         },
     )
+    rendered_pdf = root / f"05-writer/call-packages/{run_id}/rendered-section.pdf"
+    page_objects = b"\n".join(
+        f"{index + 1} 0 obj << /Type /Page >> endobj".encode("ascii") for index in range(page_count)
+    )
+    rendered_pdf.write_bytes(b"%PDF-1.4\n" + page_objects + b"\n%%EOF\n")
+    page_evidence = root / f"05-writer/call-packages/{run_id}/page-count-evidence.json"
+    contract = bundle["section_contract"]
+    evidence_payload = {
+        "schema_version": 1,
+        "status": "pass",
+        "run_id": run_id,
+        "section": section,
+        "source": output_artifact,
+        "template": artifact(root, files["template"]),
+        "rendered_pdf": artifact(root, rendered_pdf),
+        "rendered_pages": page_count,
+        "maximum_pages": contract["page_budget"]["maximum_pages"],
+        "render_command": "fixture-render --registered-template",
+        "exit_code": 0,
+        "verified_by_agent_id": "captain-a",
+        "verified_by_role": "captain",
+        "rendered_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+    }
+    evidence_payload["record_hash"] = canonical_hash(evidence_payload)
+    write_json(page_evidence, evidence_payload)
     return run_script(
         "record_prompt_run.py",
         "complete",
@@ -165,21 +263,49 @@ def complete_prompt(
         "--writer-agent-id", "writer-a",
         "--output-file", files["output"],
         "--invocation-record", invocation,
+        "--page-count-evidence", page_evidence,
     )
 
 
 def complete_translation(root: Path, translated_text: str, section: str = "q1") -> subprocess.CompletedProcess[str]:
-    source = root / f"05-writer/section-drafts/{section}.tex"
-    output = root / f"06-translator/translated-sections/{section}.tex"
+    writer_receipt = root / f"05-writer/prompt-runs/{section}-draft-01.json"
+    writer_payload = json.loads(writer_receipt.read_text(encoding="utf-8"))
+    source = root / writer_payload["output"]["path"]
+    output = root / f"06-translator/section-drafts/{section}.tex"
     glossary = root / "06-translator/glossary/bilingual-glossary.csv"
     glossary.parent.mkdir(parents=True, exist_ok=True)
-    glossary.write_text("chinese,english\n质量,mass\n", encoding="utf-8", newline="\n")
-    writer_receipt = root / f"05-writer/prompt-runs/{section}-draft-01.json"
+    glossary.write_text("chinese,english\n质量,mass\n方法,Method\n", encoding="utf-8", newline="\n")
+    source_artifact = artifact(root, source)
+    review = root / f"07-reviewer/verifications/{section}-translation-source-review.json"
+    review_payload = {
+        "schema_version": 1,
+        "status": "pass",
+        "section": section,
+        "reviewer_agent_id": "reviewer-a",
+        "source": source_artifact,
+        "reviewed_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+    }
+    review_payload["record_hash"] = canonical_hash(review_payload)
+    write_json(review, review_payload)
+    context = root / f"06-translator/requests/{section}.context-manifest.json"
+    context_payload = {
+        "schema_version": 1,
+        "status": "accepted",
+        "section": section,
+        "accepted_context": [
+            artifact(root, root / "01-shared/terminology-ledger.csv"),
+            artifact(root, root / "01-shared/literature/refs.bib"),
+        ],
+    }
+    context_payload["manifest_hash"] = canonical_hash(context_payload)
+    write_json(context, context_payload)
     frozen = run_script(
         "record_translation_run.py", "freeze", "--root", root, "--section", section,
         "--translator-agent-id", "translator-a", "--source-file", source,
         "--output-file", output, "--glossary", glossary,
         "--writer-prompt-receipt", writer_receipt,
+        "--source-review-record", review,
+        "--context-manifest", context,
         "--nonce", "abcdef0123456789abcdef0123456789",
     )
     if frozen.returncode != 0:
@@ -229,9 +355,11 @@ class SkillTests(unittest.TestCase):
             "scripts/audit_workspace.py",
             "scripts/audit_quality_contracts.py",
             "scripts/record_prompt_run.py",
+            "scripts/writer_request_contract.py",
             "scripts/workflow_evidence.py",
             "scripts/record_translation_run.py",
             "scripts/verify_translation_fidelity.py",
+            "scripts/translation_contract.py",
             "scripts/record_collaboration_event.py",
             "scripts/inspect_pdf.py",
             "scripts/build_archive.py",
@@ -353,9 +481,15 @@ class SkillTests(unittest.TestCase):
             provenance = json.loads(
                 (root / "05-writer/prompts/prompt-adaptation-manifest.json").read_text(encoding="utf-8")
             )
-            self.assertEqual(provenance["approval_status"], "approved")
+            self.assertEqual(provenance["approval_status"], "pending")
+            self.assertIsNone(provenance["independent_review"])
+            self.assertIsNone(provenance["captain_approval"])
             self.assertEqual(provenance["privacy_scan"]["status"], "passed")
             self.assertTrue((root / "06-translator/receipts").is_dir())
+            self.assertTrue((root / "06-translator/section-drafts").is_dir())
+            self.assertTrue((root / "05-writer/prompts/request-registry.json").is_file())
+            self.assertTrue((root / "05-writer/prompts/requests/q1.request.md").is_file())
+            self.assertTrue((root / "05-writer/prompts/request-schemas/q1.schema.json").is_file())
             sentinel = root / "sentinel.txt"
             sentinel.write_text("preserve", encoding="utf-8")
             refused = run_script("init_workspace.py", "--root", root)
@@ -487,6 +621,7 @@ class SkillTests(unittest.TestCase):
             write_json(files["request"], request_payload)
 
             manifest_payload = json.loads(files["manifest"].read_text(encoding="utf-8"))
+            original_input_hash = manifest_payload["accepted_inputs"][0]["sha256"]
             manifest_payload["accepted_inputs"][0]["sha256"] = "0" * 64
             write_json(files["manifest"], manifest_payload)
             bad_hash = run_script(
@@ -495,7 +630,7 @@ class SkillTests(unittest.TestCase):
                 "--accepted-input-manifest", files["manifest"], "--output-file", files["output"],
             )
             self.assertNotEqual(bad_hash.returncode, 0)
-            manifest_payload["accepted_inputs"][0]["sha256"] = sha256(files["source"])
+            manifest_payload["accepted_inputs"][0]["sha256"] = original_input_hash
             write_json(files["manifest"], manifest_payload)
 
             files["output"].parent.mkdir(parents=True, exist_ok=True)
@@ -588,6 +723,127 @@ class SkillTests(unittest.TestCase):
             )
             self.assertNotEqual(rejected.returncode, 0)
 
+    def test_prompt_pending_weak_request_and_incomplete_contract_are_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            self.assertEqual(run_script("init_workspace.py", "--root", root, "--questions", "1").returncode, 0)
+            files = prepare_prompt_inputs(root, approve=False)
+            pending = run_script(
+                "record_prompt_run.py", "freeze", "--root", root, "--run-id", "pending-run",
+                "--section", "q1", "--writer-agent-id", "writer-a",
+                "--request-file", files["request"], "--accepted-input-manifest", files["manifest"],
+                "--output-file", root / "05-writer/section-drafts/q1/pending-run.tex",
+            )
+            self.assertNotEqual(pending.returncode, 0)
+            self.assertIn("not approved", pending.stderr)
+
+            approve_prompt_provenance(root)
+            canonical_request = json.loads(files["request"].read_text(encoding="utf-8"))
+            weak = dict(canonical_request)
+            weak["request_text"] = "weakened alternate request"
+            weak["request_hash"] = canonical_hash(weak, omit=("request_hash",))
+            write_json(files["request"], weak)
+            weak_result = run_script(
+                "record_prompt_run.py", "freeze", "--root", root, "--run-id", "weak-run",
+                "--section", "q1", "--writer-agent-id", "writer-a",
+                "--request-file", files["request"], "--accepted-input-manifest", files["manifest"],
+                "--output-file", root / "05-writer/section-drafts/q1/weak-run.tex",
+            )
+            self.assertNotEqual(weak_result.returncode, 0)
+            self.assertIn("exact compiled canonical Markdown", weak_result.stderr)
+            write_json(files["request"], canonical_request)
+
+            manifest = json.loads(files["manifest"].read_text(encoding="utf-8"))
+            manifest["accepted_inputs"].pop()
+            write_json(files["manifest"], manifest)
+            incomplete = run_script(
+                "record_prompt_run.py", "freeze", "--root", root, "--run-id", "incomplete-run",
+                "--section", "q1", "--writer-agent-id", "writer-a",
+                "--request-file", files["request"], "--accepted-input-manifest", files["manifest"],
+                "--output-file", root / "05-writer/section-drafts/q1/incomplete-run.tex",
+            )
+            self.assertNotEqual(incomplete.returncode, 0)
+            self.assertIn("exact registered section contract", incomplete.stderr)
+
+    def test_prompt_provenance_conflict_and_same_agent_approval_are_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            self.assertEqual(run_script("init_workspace.py", "--root", root, "--questions", "1").returncode, 0)
+            register_agents(root)
+            reviewed = run_script(
+                "record_prompt_run.py", "review-provenance", "--root", root,
+                "--review-id", "review-01", "--reviewer-agent-id", "reviewer-a",
+            )
+            self.assertEqual(reviewed.returncode, 0, reviewed.stderr)
+            roster_path = root / "02-captain/collaboration/agent-roster.json"
+            roster = json.loads(roster_path.read_text(encoding="utf-8"))
+            next(item for item in roster["agents"] if item["agent_id"] == "reviewer-a")["roles"].append("captain")
+            write_json(roster_path, roster)
+            same_agent = run_script(
+                "record_prompt_run.py", "approve-provenance", "--root", root,
+                "--approval-id", "approval-bad", "--captain-agent-id", "reviewer-a",
+            )
+            self.assertNotEqual(same_agent.returncode, 0)
+            approved = run_script(
+                "record_prompt_run.py", "approve-provenance", "--root", root,
+                "--approval-id", "approval-01", "--captain-agent-id", "captain-a",
+            )
+            self.assertEqual(approved.returncode, 0, approved.stderr)
+            manifest_path = root / "05-writer/prompts/prompt-adaptation-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["approval_status"] = "pending"
+            manifest["state_hash"] = canonical_hash(manifest, omit=("state_hash",))
+            write_json(manifest_path, manifest)
+            conflicted = run_script(
+                "record_prompt_run.py", "compile-request", "--root", root, "--section", "q1"
+            )
+            self.assertEqual(conflicted.returncode, 0)
+            files = prepare_prompt_inputs(root, approve=False)
+            rejected = run_script(
+                "record_prompt_run.py", "freeze", "--root", root, "--run-id", "conflict-run",
+                "--section", "q1", "--writer-agent-id", "writer-a",
+                "--request-file", files["request"], "--accepted-input-manifest", files["manifest"],
+                "--output-file", root / "05-writer/section-drafts/q1/conflict-run.tex",
+            )
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn("Pending prompt provenance cannot contain", rejected.stderr)
+
+    def test_writer_supersession_preserves_actual01_and_binds_actual02(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            self.assertEqual(run_script("init_workspace.py", "--root", root, "--questions", "1").returncode, 0)
+            files = prepare_prompt_inputs(root)
+            first = freeze_prompt(root, files, run_id="actual-01")
+            self.assertEqual(complete_prompt(root, files, first, run_id="actual-01", output_text="first immutable draft").returncode, 0)
+            first_output = root / "05-writer/section-drafts/q1/actual-01.tex"
+            first_receipt = root / "05-writer/prompt-runs/actual-01.json"
+            frozen_hashes = (sha256(first_output), sha256(first_receipt))
+            second = freeze_prompt(root, files, run_id="actual-02", supersedes_run_id="actual-01")
+            self.assertEqual(second["supersedes"]["run_id"], "actual-01")
+            self.assertEqual(complete_prompt(root, files, second, run_id="actual-02", output_text="second immutable draft").returncode, 0)
+            second_output = root / "05-writer/section-drafts/q1/actual-02.tex"
+            second_receipt = json.loads((root / "05-writer/prompt-runs/actual-02.json").read_text(encoding="utf-8"))
+            self.assertEqual((sha256(first_output), sha256(first_receipt)), frozen_hashes)
+            self.assertNotEqual(first_output, second_output)
+            self.assertEqual(second_receipt["supersedes"]["preserved_output"]["sha256"], frozen_hashes[0])
+
+    def test_section_page_budget_rejects_rendered_overflow(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            self.assertEqual(run_script("init_workspace.py", "--root", root, "--questions", "1").returncode, 0)
+            files = prepare_prompt_inputs(root, section="problem-analysis")
+            bundle = freeze_prompt(root, files, section="problem-analysis", run_id="problem-analysis-01")
+            overflow = complete_prompt(
+                root,
+                files,
+                bundle,
+                section="problem-analysis",
+                run_id="problem-analysis-01",
+                page_count=2,
+            )
+            self.assertNotEqual(overflow.returncode, 0)
+            self.assertIn("exceeds its 1-page budget", overflow.stderr)
+
     def test_final_page_target_is_machine_checked(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "workspace"
@@ -613,11 +869,11 @@ class SkillTests(unittest.TestCase):
                 "--questions", "5",
                 "--english",
                 "--letter-question", "q5",
-                "--min-numbered-figures", "14",
+                "--min-numbered-figures", "15",
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             profile = json.loads((root / "00-admin/quality-profile.json").read_text(encoding="utf-8"))
-            self.assertEqual(profile["visuals"]["minimum_numbered_figures"], 14)
+            self.assertEqual(profile["visuals"]["minimum_numbered_figures"], 15)
             self.assertEqual(profile["visuals"]["per_question_minimum"], {"q1": 2, "q2": 2, "q3": 2, "q4": 2, "q5": 0})
             self.assertIn("letter-only", profile["visuals"]["zero_figure_exemptions"]["q5"].lower())
             audit = run_script("audit_quality_contracts.py", "--root", root, "--stage", "phase-0")
@@ -631,10 +887,36 @@ class SkillTests(unittest.TestCase):
             )
             self.assertNotEqual(refused.returncode, 0)
 
+    def test_later_stage_inherits_phase0_visual_schema_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            result = run_script(
+                "init_workspace.py", "--root", root, "--questions", "5",
+                "--letter-question", "q5", "--min-numbered-figures", "15",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            profile_path = root / "00-admin/quality-profile.json"
+            profile = json.loads(profile_path.read_text(encoding="utf-8"))
+            visuals = profile["visuals"]
+            visuals["question_figure_minimums"] = visuals.pop("per_question_minimum")
+            visuals["q5_letter_visual_exception"] = visuals.pop("zero_figure_exemptions")
+            write_json(profile_path, profile)
+            for stage in ("phase-0", "phase-1", "q5"):
+                audit = run_script("audit_quality_contracts.py", "--root", root, "--stage", stage)
+                self.assertEqual(audit.returncode, 2, stage)
+                checks = {item["name"]: item for item in json.loads(audit.stdout)["checks"]}
+                self.assertFalse(checks["visual quality-profile schema canonical"]["passed"], stage)
+                self.assertFalse(checks["per-question visual minimum registered"]["passed"], stage)
+
     def test_translation_receipts_and_fidelity_success_are_phase4_enforced(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "workspace"
             self.assertEqual(run_script("init_workspace.py", "--root", root, "--questions", "1", "--english").returncode, 0)
+            profile_path = root / "00-admin/quality-profile.json"
+            profile = json.loads(profile_path.read_text(encoding="utf-8"))
+            profile["writer"]["required_sections"] = ["q1"]
+            profile["translation"]["required_sections"] = ["q1"]
+            write_json(profile_path, profile)
             files = prepare_prompt_inputs(root)
             source_text = (
                 "\\section{问题一}\n"
@@ -657,16 +939,11 @@ class SkillTests(unittest.TestCase):
             )
             completed_translation = complete_translation(root, translated_text)
             self.assertEqual(completed_translation.returncode, 0, completed_translation.stderr)
-            profile_path = root / "00-admin/quality-profile.json"
-            profile = json.loads(profile_path.read_text(encoding="utf-8"))
-            profile["writer"]["required_sections"] = ["q1"]
-            profile["translation"]["required_sections"] = ["q1"]
-            write_json(profile_path, profile)
             verified = run_script("verify_translation_fidelity.py", "--root", root, "--write-report")
             self.assertEqual(verified.returncode, 0, verified.stderr)
             report = json.loads(verified.stdout)
             self.assertTrue(report["passed"])
-            self.assertTrue(report["sections"]["q1"]["checks"]["formula_structure"]["passed"])
+            self.assertTrue(report["sections"]["q1"]["checks"]["formula_structure_ordered"]["passed"])
             phase4 = run_script("audit_quality_contracts.py", "--root", root, "--stage", "phase-4")
             checks = {item["name"]: item for item in json.loads(phase4.stdout)["checks"]}
             self.assertTrue(checks["translation receipt set complete"]["passed"])
@@ -677,6 +954,10 @@ class SkillTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "workspace"
             self.assertEqual(run_script("init_workspace.py", "--root", root, "--questions", "1", "--english").returncode, 0)
+            profile_path = root / "00-admin/quality-profile.json"
+            profile = json.loads(profile_path.read_text(encoding="utf-8"))
+            profile["translation"]["required_sections"] = ["q1"]
+            write_json(profile_path, profile)
             files = prepare_prompt_inputs(root)
             source_text = (
                 "\\section{问题一}\n质量为 10 kg。\\label{sec:q1}\n"
@@ -691,15 +972,53 @@ class SkillTests(unittest.TestCase):
                 "\\begin{equation}m=11\\label{eq:changed}\\end{equation}\n"
             )
             self.assertEqual(complete_translation(root, drifted).returncode, 0)
-            profile_path = root / "00-admin/quality-profile.json"
-            profile = json.loads(profile_path.read_text(encoding="utf-8"))
-            profile["translation"]["required_sections"] = ["q1"]
-            write_json(profile_path, profile)
             verified = run_script("verify_translation_fidelity.py", "--root", root)
             self.assertEqual(verified.returncode, 2)
             checks = json.loads(verified.stdout)["sections"]["q1"]["checks"]
-            for name in ("numbers", "units", "latex_commands", "labels", "references", "citation_keys", "formula_structure"):
+            for name in ("numbers_and_significant_digits_ordered", "units_ordered", "latex_commands_ordered", "labels_ordered", "references_ordered", "citation_keys_ordered", "formula_structure_ordered"):
                 self.assertFalse(checks[name]["passed"], name)
+
+    def test_translation_contract_rejects_chinese_order_precision_path_glossary_and_environment_drift(self) -> None:
+        source = (
+            "\\section{方法}\n"
+            "质量依次为 1.00 kg 与 2 kg。\n"
+            "\\includegraphics{figures/a.pdf}\n"
+            "\\begin{equation}x=1.00\\label{eq:x}\\end{equation}\n"
+        )
+        translated = (
+            "\\section{Method}\n"
+            "The mass values are 1.00 kg and 2 kg, respectively.\n"
+            "\\includegraphics{figures/a.pdf}\n"
+            "\\begin{equation}x=1.00\\label{eq:x}\\end{equation}\n"
+        )
+        glossary = "chinese,english\n方法,Method\n质量,mass\n"
+        self.assertTrue(section_fidelity(source, translated, glossary)["passed"])
+
+        variants = {
+            "residual_chinese": translated + "残留中文。\n",
+            "numbers_and_significant_digits_ordered": translated.replace(
+                "1.00 kg and 2 kg", "2 kg and 1.00 kg"
+            ),
+            "significant_digits": translated.replace("1.00 kg", "1.0 kg", 1),
+            "file_paths_ordered": translated.replace("figures/a.pdf", "figures/b.pdf"),
+            "glossary": translated.replace("The mass values", "The weight values"),
+            "latex_environments_ordered": translated.replace(
+                "\\begin{equation}", "\\begin{align}"
+            ).replace("\\end{equation}", "\\end{align}"),
+        }
+        expected_checks = {
+            "residual_chinese": "residual_chinese",
+            "numbers_and_significant_digits_ordered": "numbers_and_significant_digits_ordered",
+            "significant_digits": "numbers_and_significant_digits_ordered",
+            "file_paths_ordered": "file_paths_ordered",
+            "glossary": "glossary",
+            "latex_environments_ordered": "latex_environments_ordered",
+        }
+        for case, variant in variants.items():
+            with self.subTest(case=case):
+                result = section_fidelity(source, variant, glossary)
+                self.assertFalse(result["passed"])
+                self.assertFalse(result["checks"][expected_checks[case]]["passed"])
 
     def test_translation_freeze_rejects_non_independent_translator(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -720,7 +1039,7 @@ class SkillTests(unittest.TestCase):
             rejected = run_script(
                 "record_translation_run.py", "freeze", "--root", root, "--section", "q1",
                 "--translator-agent-id", "writer-a", "--source-file", files["output"],
-                "--output-file", root / "06-translator/translated-sections/q1.tex",
+                "--output-file", root / "06-translator/section-drafts/q1.tex",
                 "--glossary", glossary,
                 "--writer-prompt-receipt", root / "05-writer/prompt-runs/q1-draft-01.json",
             )

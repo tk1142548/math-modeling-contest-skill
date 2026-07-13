@@ -8,6 +8,9 @@ from pathlib import Path
 import re
 import shutil
 
+from workflow_evidence import canonical_hash
+from writer_request_contract import register_request_files
+
 
 QUESTION_SUBDIRS = ("src", "config", "data-prep", "results", "figures")
 
@@ -136,7 +139,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--paper-max-pages", type=int, default=25)
     parser.add_argument("--min-literature", type=int, default=20)
     parser.add_argument("--min-primary-literature", type=int, default=14)
-    parser.add_argument("--min-numbered-figures", type=int, default=14)
+    parser.add_argument("--min-numbered-figures", type=int, default=15)
     parser.add_argument("--min-numbered-tables", type=int, default=9)
     parser.add_argument(
         "--min-figures-per-question",
@@ -178,6 +181,10 @@ def main() -> int:
         parser.error("Primary-literature target cannot exceed total literature target.")
     if args.min_figures_per_question < 2:
         parser.error("The modeled-question figure minimum must be at least 2.")
+    if args.min_numbered_figures < 15:
+        parser.error("The full-paper figure target must remain at least 15 unless the skill contract is formally revised for an official rule.")
+    if args.min_numbered_tables < 9:
+        parser.error("The full-paper table target must remain at least 9 unless the skill contract is formally revised for an official rule.")
     letter_questions = set(args.letter_question)
     expected_questions = {f"q{idx}" for idx in range(1, args.questions + 1)}
     if not letter_questions.issubset(expected_questions):
@@ -188,9 +195,6 @@ def main() -> int:
     }
     if args.min_numbered_figures < sum(per_question_figures.values()):
         parser.error("The full-paper figure target cannot be below the sum of per-question minimums.")
-    if args.min_numbered_tables < 1:
-        parser.error("The table target must be positive.")
-
     root = Path(args.root).expanduser().resolve()
     existed_with_content = root.exists() and any(root.iterdir())
     if existed_with_content and not (args.resume or args.force):
@@ -240,7 +244,7 @@ def main() -> int:
                 root / "06-translator" / "glossary",
                 root / "06-translator" / "requests",
                 root / "06-translator" / "receipts",
-                root / "06-translator" / "translated-sections",
+                root / "06-translator" / "section-drafts",
             ]
         )
     for directory in directories:
@@ -525,32 +529,58 @@ def main() -> int:
         raise ValueError("Workspace prompt machine-enforcement note differs from the approved source.")
     if sha256(difference_target) != sha256(difference_source):
         raise ValueError("Workspace prompt difference record differs from the approved source.")
-    prompt_workspace_manifest = {
-        "schema_version": 2,
+    prompt_subject = {
         "original": {"path": "05-writer/prompts/original-ai-writing-prompts.txt", "sha256": sha256(original_target)},
         "canonical": {"path": "05-writer/prompts/ai-writing-prompts.txt", "sha256": sha256(canonical_target)},
         "difference": {"path": "05-writer/prompts/original-to-canonical.diff", "sha256": sha256(difference_target)},
         "machine_enforcement_note": {"path": "05-writer/prompts/canonical-adaptation.txt", "sha256": sha256(enforcement_note_target)},
-        "approval_status": "approved",
-        "approved_by_role": prompt_source_manifest["approved_by_role"],
-        "approved_at": prompt_source_manifest["approved_at"],
         "privacy_scan": privacy,
     }
+    prompt_workspace_manifest = {
+        "schema_version": 3,
+        **prompt_subject,
+        "subject_hash": canonical_hash(prompt_subject),
+        "approval_status": "pending",
+        "independent_review": None,
+        "captain_approval": None,
+    }
+    prompt_workspace_manifest["state_hash"] = canonical_hash(prompt_workspace_manifest)
     write_json(prompt_dir / "prompt-adaptation-manifest.json", prompt_workspace_manifest, overwrite=overwrite)
     write_json(
         root / "05-writer" / "requests" / "section-request-template.json",
-        {"schema_version": 1, "section": "", "request_status": "draft", "request_text": ""},
+        {
+            "schema_version": 2,
+            "section": "",
+            "request_status": "draft",
+            "canonical_markdown": {"path": "", "sha256": ""},
+            "request_schema": {"path": "", "sha256": ""},
+            "contract_hash": "",
+            "request_text": "",
+            "page_budget": {
+                "maximum_pages": 0,
+                "template_path": "",
+                "evidence_required_at_completion": True,
+            },
+            "request_hash": "",
+        },
         overwrite=overwrite,
     )
     write_json(
         root / "05-writer" / "requests" / "accepted-input-manifest-template.json",
         {
-            "schema_version": 1,
+            "schema_version": 2,
             "section": "",
             "request_status": "draft",
-            "accepted_inputs": [],
-            "acceptance_records": [],
+            "accepted_inputs": [{"category": "", "path": "", "sha256": "", "acceptance_record_ids": []}],
+            "acceptance_records": [{"record_id": "", "category": "", "path": "", "sha256": "", "accepted_by_agent_id": "", "accepted_by_role": "", "status": "draft"}],
         },
+        overwrite=overwrite,
+    )
+    register_request_files(
+        root,
+        required_sections,
+        args.questions,
+        letter_questions,
         overwrite=overwrite,
     )
     copy_reference(

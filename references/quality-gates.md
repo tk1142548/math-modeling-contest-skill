@@ -87,10 +87,13 @@ Final figure QA:
 
 ## Writing Gate
 
-- an immutable call package containing the full canonical prompt, structured request, exact accepted inputs, and acceptance records predates the section output
-- the writer is registered and the only legal output is `05-writer/section-drafts/<section>.tex`
+- prompt provenance has a hash-bound independent pass followed by distinct captain approval; pending or conflicting states fail
+- an immutable call package containing the full canonical prompt, exact compiled request, complete section-specific accepted inputs, and complete acceptance records predates the section output
+- the writer is registered and the only legal output is `05-writer/section-drafts/<section>/<run-id>.tex`
 - a bound runtime invocation record proves exact input-set equality and is finalized after the output
-- a valid section receipt survives full bundle, invocation, identity, time-order, path, and hash revalidation
+- registered-template page-count evidence is complete and the rendered section stays within its canonical `page_budget`
+- a valid section receipt survives full bundle, invocation, identity, time-order, path, page, and hash revalidation
+- every revision uses a new run/path and a validated supersession record; prior outputs and receipts remain immutable
 - every paragraph has one job
 - every factual or numerical claim maps to the evidence ledger or generated result
 - equations are introduced and interpreted, not dumped
@@ -103,9 +106,10 @@ Final figure QA:
 ## Translation Gate
 
 - every required English section has a pre-output frozen translation request and completion receipt
-- the registered translator differs from the source-section writer
-- the request binds the valid writer receipt, exact Chinese source, glossary, instruction, and output path
-- number, unit, LaTeX-command, label, reference, citation-key, and formula-structure multisets match
+- source writer, source reviewer, and translator are three distinct registered agents
+- the request binds the valid writer receipt, exact Chinese source, source review, context manifest, accepted context, glossary, terminology ledger, shared bibliography, instruction/template, source-token manifest, label/path registry, and output path
+- ordered numbers and significant digits, units, LaTeX commands/environments, labels, references, citation keys, formula structure, file paths, and locked glossary terms match
+- no residual Chinese remains
 - `06-translator/translation-fidelity-report.json` is passing and current for the present hashes
 
 ## Review Gate

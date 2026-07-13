@@ -40,18 +40,18 @@ contest-workspace/
 │   ├── figures/
 │   └── README.md
 ├── 05-writer/
-│   ├── prompts/
-│   ├── requests/
+│   ├── prompts/{requests,request-schemas}/
+│   ├── requests/{<section>.request.json,<section>.accepted-inputs.json}
 │   ├── call-packages/<run-id>/{frozen-call-package.json,invocation-record.json}
 │   ├── prompt-runs/
-│   ├── section-drafts/
+│   ├── section-drafts/<section>/<run-id>.tex
 │   ├── chinese-project/
 │   └── english-project/
 ├── 06-translator/
 │   ├── glossary/
 │   ├── requests/
 │   ├── receipts/
-│   ├── translated-sections/
+│   ├── section-drafts/<section>.tex
 │   └── translation-fidelity-report.json
 ├── 07-reviewer/
 │   ├── reviews/

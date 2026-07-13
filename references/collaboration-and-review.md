@@ -67,17 +67,23 @@ compliance review.
 
 ## Writer invocation proof
 
-The writer must load `05-writer/prompts/ai-writing-prompts.txt` as the system prompt and use
-the matching structured section request. Before the writer is invoked, run
-`scripts/record_prompt_run.py freeze`. The immutable package embeds the full prompt, request,
-accepted input manifest, accepted artifacts, acceptance records, registered writer, section,
-nonce, creation time, expected output, and hashes. The output must not exist yet.
+The writer must load `05-writer/prompts/ai-writing-prompts.txt` as the system prompt. Prompt
+provenance initializes pending and becomes usable only after `review-provenance` records an
+independent pass and `approve-provenance` records a later approval by a distinct captain.
+Compile the unique registered Markdown request with `compile-request`. Before the writer is
+invoked, run `scripts/record_prompt_run.py freeze`. The immutable package embeds the full
+prompt, exact compiled request and schema, complete accepted inputs and acceptance records,
+registered writer, section budget and template, nonce, creation time, versioned expected
+output, and hashes. The output must not exist yet.
 
-After the writer produces exactly `05-writer/section-drafts/<section>.tex`, save the runtime
-invocation record in the call-package directory and run `record_prompt_run.py complete`.
+After the writer produces exactly `05-writer/section-drafts/<section>/<run-id>.tex`, save the
+runtime invocation record and registered-template page-count evidence in the call-package
+directory and run `record_prompt_run.py complete`.
 Completion proves exact input-set equality, correct writer identity, ordering of bundle,
-output, and invocation evidence, and current hashes. A post-hoc package, copied prompt, or
 hand-written receipt does not satisfy the writing contract.
+
+Never overwrite a writer draft or receipt. A revised run uses a new versioned path and
+`--supersedes-run-id`; the new package hash-binds the validated prior receipt and output.
 
 Required section labels are registered in `00-admin/quality-profile.json`. They include
 `problem-analysis`, `assumptions-architecture`, every official question, robustness and
@@ -88,12 +94,13 @@ commands and schemas.
 ## Translation proof
 
 For English submissions, freeze one structured translation request per required section
-before the English output exists. Bind the valid Chinese writer receipt, exact source,
-glossary, translator instruction, registered independent translator, output path, nonce, and
+before the English output exists. The source writer, independent source reviewer, and
+translator must be three distinct registered agents. Bind the valid writer receipt, exact
+source, source review, accepted context manifest, glossary, terminology ledger, bibliography,
+instruction/template, source token manifest, label/path registry, output path, nonce, and
 request hash. Complete the request with a bound invocation record and receipt. Run
 `verify_translation_fidelity.py --write-report`; Phase 4 requires all receipts and a current
-passing report for numbers, units, LaTeX commands, labels, references, citations, and formula
-structure.
+passing ordered-fidelity report with no residual Chinese.
 
 ## Submission boundary
 

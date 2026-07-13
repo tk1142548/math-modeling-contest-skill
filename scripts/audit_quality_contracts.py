@@ -207,29 +207,57 @@ def depth_contract_valid(path: Path, minimums: dict) -> bool:
     return all(payload.get(key) for key in scalar_requirements)
 
 
+def phase0_contract_checks(profile: dict, questions: int) -> list[dict]:
+    paper = profile.get("paper", {})
+    minimum = int(paper.get("minimum_counted_pages", 0) or 0)
+    maximum = int(paper.get("maximum_counted_pages", 0) or 0)
+    writer_sections = set(profile.get("writer", {}).get("required_sections", []))
+    visual = profile.get("visuals", {})
+    per_question = visual.get("per_question_minimum", {})
+    exemptions = visual.get("zero_figure_exemptions", {})
+    expected_questions = {f"q{i}" for i in range(1, questions + 1)}
+    map_valid = isinstance(per_question, dict) and set(per_question) == expected_questions
+    values_valid = map_valid and all(
+        isinstance(per_question[key], int)
+        and (per_question[key] == 0 or per_question[key] >= 2)
+        for key in expected_questions
+    )
+    zeros = {key for key in expected_questions if values_valid and per_question[key] == 0}
+    zeros_valid = (
+        values_valid
+        and isinstance(exemptions, dict)
+        and set(exemptions) == zeros
+        and all(str(exemptions.get(key, "")).strip() for key in zeros)
+    )
+    forbidden_aliases = {
+        "minimum_figures_per_question_applies_to",
+        "question_figure_minimums",
+        "q5_letter_visual_exception",
+    }
+    schema_clean = not (forbidden_aliases & set(visual))
+    global_visuals = (
+        int(visual.get("minimum_numbered_figures", 0) or 0) >= 15
+        and int(visual.get("minimum_numbered_tables", 0) or 0) >= 9
+        and int(visual.get("minimum_figure_types", 0) or 0) >= 6
+    )
+    return [
+        check("counted-page target registered", minimum >= 20 and maximum >= minimum, f"target={minimum}--{maximum}"),
+        check("quality profile question count agrees", len(writer_sections) >= questions + 5, "writer section receipts cover assumptions-architecture, all questions, and synthesis"),
+        check("assumptions and architecture writer section registered", "assumptions-architecture" in writer_sections, "section=assumptions-architecture"),
+        check("visual quality-profile schema canonical", schema_clean, f"forbidden_aliases_present={sorted(forbidden_aliases & set(visual))}"),
+        check("per-question visual minimum registered", values_valid and zeros_valid, f"minimums={per_question}, zero_exemptions={exemptions}"),
+        check("global visual targets not weakened", global_visuals, f"figures={visual.get('minimum_numbered_figures')}, tables={visual.get('minimum_numbered_tables')}, types={visual.get('minimum_figure_types')}"),
+    ]
+
+
 def stage_checks(root: Path, state: dict, stage: str) -> list[dict]:
     profile = load_json(root / "00-admin" / "quality-profile.json")
     if not isinstance(profile, dict):
         return [check("quality profile valid", False, "00-admin/quality-profile.json is missing or invalid")]
-    results: list[dict] = []
     questions = int(state.get("question_count", 0))
+    results: list[dict] = phase0_contract_checks(profile, questions)
 
     if stage == "phase-0":
-        paper = profile.get("paper", {})
-        minimum = int(paper.get("minimum_counted_pages", 0) or 0)
-        maximum = int(paper.get("maximum_counted_pages", 0) or 0)
-        results.append(check("counted-page target registered", minimum >= 1 and maximum >= minimum, f"target={minimum}--{maximum}"))
-        writer_sections = set(profile.get("writer", {}).get("required_sections", []))
-        results.append(check("quality profile question count agrees", len(writer_sections) >= questions + 5, "writer section receipts cover assumptions-architecture, all questions, and synthesis"))
-        results.append(check("assumptions and architecture writer section registered", "assumptions-architecture" in writer_sections, "section=assumptions-architecture"))
-        visual = profile.get("visuals", {})
-        per_question = visual.get("per_question_minimum", {})
-        exemptions = visual.get("zero_figure_exemptions", {})
-        expected_questions = {f"q{i}" for i in range(1, questions + 1)}
-        map_valid = isinstance(per_question, dict) and set(per_question) == expected_questions
-        values_valid = map_valid and all(isinstance(per_question[key], int) and per_question[key] >= 0 for key in expected_questions)
-        zeros_valid = values_valid and all(str(exemptions.get(key, "")).strip() for key in expected_questions if per_question[key] == 0)
-        results.append(check("per-question visual minimum registered", values_valid and zeros_valid, f"minimums={per_question}, zero_exemptions={exemptions}"))
         return results
 
     literature = profile["literature"]

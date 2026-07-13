@@ -8,6 +8,8 @@
 - [ ] Compile an empty registered template and record the evidence.
 - [ ] Approve a global paper skeleton and page budget.
 - [ ] Register the binding quality profile, including counted-page, literature, collaboration, review, depth, and visual targets.
+- [ ] Confirm canonical visual schema: global figures at least 15, tables at least 9, at least six figure types, every modeled question at least two local figures, and only registered letter-only questions at zero.
+- [ ] Independently review prompt provenance and obtain later approval from a distinct registered captain.
 - [ ] Run `workflow.py check --gate phase-0`.
 - [ ] Write a checkpoint and follow interactive or continuous mode.
 
@@ -22,8 +24,8 @@
 - [ ] Complete the model-depth matrix, question depth contracts, locked figure style, and visual storyboard.
 - [ ] Run at least one captain review round.
 - [ ] Score the foundation; the overall foundation score is at least 8.5 and no hard-fail item remains.
-- [ ] Freeze accepted inputs and requests before drafting `problem-analysis` and `assumptions-architecture`.
-- [ ] Invoke the registered writer from each immutable package and complete the bound receipts.
+- [ ] Compile each canonical Markdown request and freeze its exact executable request, complete inputs, and complete acceptance records before drafting `problem-analysis` and `assumptions-architecture`.
+- [ ] Invoke the registered writer from each immutable package; record registered-template page evidence and complete the bound versioned-output receipts.
 - [ ] Run `audit_quality_contracts.py --stage phase-1`.
 - [ ] Run `workflow.py check --gate phase-1`.
 - [ ] Write a checkpoint and follow the selected execution mode.
@@ -37,8 +39,8 @@
 - [ ] Run relevant unit, bound, limiting-case, conservation, baseline, convergence, reproducibility, plausibility, sensitivity, and stress checks.
 - [ ] Run captain review on computation and results.
 - [ ] Run figure QA for font, palette, legend, labels, grayscale, caption claim, and final-width legibility.
-- [ ] Freeze the canonical prompt, question request, accepted inputs, and acceptance records before drafting.
-- [ ] Complete the bound question invocation and receipt, then insert the accepted LaTeX content into the global skeleton.
+- [ ] Compile and freeze the canonical prompt/request, exact section inputs, complete acceptance records, versioned output, and page budget before drafting.
+- [ ] Complete the bound invocation with registered-template page evidence; revisions use a new run and valid supersession chain before insertion into the global skeleton.
 - [ ] Complete at least two independent reviewer rounds and close every blocker and major defect.
 - [ ] Run captain review on claim-result consistency, figures, units, citations, dependencies, and page budget.
 - [ ] Run `audit_quality_contracts.py --stage qk`.
@@ -60,10 +62,10 @@
 ## English Branch
 
 - [ ] Lock a bilingual glossary from the terminology ledger.
-- [ ] Freeze one structured request with an independent registered translator before each English output exists.
+- [ ] Freeze one structured request after an independent source review, with distinct writer/reviewer/translator identities and the complete control-input set, before each English output exists.
 - [ ] Translate the finalized Chinese LaTeX section by section and complete each bound invocation receipt.
-- [ ] Preserve labels, citations, equations, values, and table/figure identifiers.
-- [ ] Run `verify_translation_fidelity.py --write-report` and close every number, unit, command, label, reference, citation, and formula-structure mismatch.
+- [ ] Preserve ordered labels, citations, equations, values/significant digits, paths, glossary terms, and table/figure identifiers; remove all residual Chinese.
+- [ ] Run `verify_translation_fidelity.py --write-report` and close every ordered token, environment, formula, path, and glossary mismatch.
 
 ## Phase 4
 
